@@ -1,0 +1,8 @@
+node_modules/
+brineops.db
+sessions.db
+.env
+*.log
+.DS_Store
+*.db-shm
+*.db-wal
