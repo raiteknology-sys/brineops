@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BrineOps — Powered by TETRA</title>
-<meta name="description" content="BrineOps multi-location brine operations management platform. Tank inventory, blend lab, orders and customer portal.">
+<title>ESG Operations — Oil Services Management</title>
+<meta name="description" content="ESG Operations management platform. Job lifecycle, document generation, cost tracking, asset management for oil services.">
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
 </head>
@@ -13,8 +13,8 @@
 <!-- ══════════ LOGIN OVERLAY ══════════ -->
 <div class="login-overlay" id="loginOverlay">
   <div class="login-box">
-    <div class="login-logo">Brine<em>Ops</em></div>
-    <div class="login-sub">Powered by TETRA · Operations Management</div>
+    <div class="login-logo">ESG<em>Ops</em></div>
+    <div class="login-sub">Oil Services · Operations Management</div>
     <div class="login-card">
       <div class="fg"><label class="fl">Email Address</label><input class="fi" type="email" id="li-email" placeholder="admin@brineops.com" autocomplete="username"></div>
       <div class="fg"><label class="fl">Password</label><input class="fi" type="password" id="li-pass" placeholder="••••••••" autocomplete="current-password"></div>
@@ -27,14 +27,13 @@
 
 <!-- ══════════ TOPBAR ══════════ -->
 <div class="topbar">
-  <div class="logo">Brine<em>Ops</em></div>
+  <div class="logo">ESG<em>Ops</em></div>
   <div class="top-tabs">
     <div class="top-tab active" id="ttab-dashboard" onclick="showPage('dashboard',this)"><div class="dot ok"></div>Dashboard</div>
-    <div class="top-tab" id="ttab-tanks" onclick="showPage('tanks',this)"><div class="dot alert"></div>Tank Farm <span class="cnt" id="cnt-alerts">—</span></div>
-    <div class="top-tab" id="ttab-blend" onclick="showPage('blend',this)"><div class="dot ok"></div>Blend Lab</div>
+    <div class="top-tab" id="ttab-jobs" onclick="showPage('jobs',this)"><div class="dot ok"></div>Jobs <span class="cnt g" id="cnt-jobs">—</span></div>
+    <div class="top-tab" id="ttab-assets" onclick="showPage('assets',this)"><div class="dot ok"></div>Assets</div>
+    <div class="top-tab" id="ttab-tanks" onclick="showPage('tanks',this)"><div class="dot alert"></div>Tanks <span class="cnt" id="cnt-alerts">—</span></div>
     <div class="top-tab" id="ttab-orders" onclick="showPage('orders',this)"><div class="dot ok"></div>Orders <span class="cnt g" id="cnt-orders">—</span></div>
-    <div class="top-tab" id="ttab-portal" onclick="showPage('portal',this)"><div class="dot ok"></div>Customer Portal</div>
-    <div class="top-tab" id="ttab-alerts" onclick="showPage('alerts',this)"><div class="dot alert"></div>Alert Center <span class="cnt" id="cnt-alertbadge">—</span></div>
   </div>
   <div class="topbar-right">
     <div class="pill" id="tickerRev">MTD $—</div>
@@ -42,7 +41,7 @@
     <span class="mono text-xs text-muted">LIVE</span>
     <div class="user-pill" id="userPill">👤 —</div>
     <button class="btn logout" onclick="doLogout()">Sign Out</button>
-    <button class="btn primary" onclick="openModal('neworder')">+ New Order</button>
+    <button class="btn primary" onclick="openModal('newjob')">+ New Job</button>
   </div>
 </div>
 
@@ -50,39 +49,37 @@
 <!-- ══════════ SIDEBAR ══════════ -->
 <div class="sidebar">
   <div class="sb-revenue">
-    <div class="lbl">Today's Revenue</div>
-    <div class="amt" id="sideRevenue">$—</div>
-    <div class="sub" id="sideRevSub">Loading…</div>
+    <div class="lbl">Active Jobs</div>
+    <div class="amt" id="sideJobCount">—</div>
+    <div class="sub" id="sideJobSub">Loading…</div>
   </div>
   <div class="sb-section">Operations</div>
   <div class="sb-item active" id="sb-dashboard" onclick="showPage('dashboard',null,this)"><span class="ico">⬡</span>Dashboard</div>
+  <div class="sb-item" id="sb-jobs" onclick="showPage('jobs',null,this)"><span class="ico">📋</span>Jobs Hub <span class="badge g" id="sb-jobs-badge">—</span></div>
+  <div class="sb-item" id="sb-assets" onclick="showPage('assets',null,this)"><span class="ico">🔧</span>Asset Registry</div>
+  <div class="sb-section">Inventory</div>
   <div class="sb-item" id="sb-tanks" onclick="showPage('tanks',null,this)"><span class="ico">⬜</span>Tank Farm <span class="badge r" id="sb-alert-badge">—</span></div>
   <div class="sb-sub-item" onclick="showPage('tanks',null,null,'AQ')"><span class="sb-loc-dot pip-aq"></span>AQ — Aquifer Point</div>
   <div class="sb-sub-item" onclick="showPage('tanks',null,null,'PQ')"><span class="sb-loc-dot pip-pq"></span>PQ — Permian Quarter</div>
   <div class="sb-sub-item" onclick="showPage('tanks',null,null,'MQ')"><span class="sb-loc-dot pip-mq"></span>MQ — Midland Quay</div>
   <div class="sb-item" id="sb-blend" onclick="showPage('blend',null,this)"><span class="ico">⟳</span>Blend Lab</div>
-  <div class="sb-item" id="sb-orders" onclick="showPage('orders',null,this)"><span class="ico">📋</span>Orders <span class="badge g" id="sb-orders-badge">—</span></div>
   <div class="sb-section">Sales</div>
+  <div class="sb-item" id="sb-orders" onclick="showPage('orders',null,this)"><span class="ico">💰</span>Orders <span class="badge g" id="sb-orders-badge">—</span></div>
   <div class="sb-item" id="sb-portal" onclick="showPage('portal',null,this)"><span class="ico">🌐</span>Customer Portal</div>
-  <div class="sb-item" id="sb-catalog" onclick="showPage('catalog',null,this)"><span class="ico">◈</span>Product Catalog</div>
-  <div class="sb-item" id="sb-clients" onclick="showPage('clients',null,this)"><span class="ico">👤</span>Clients</div>
   <div class="sb-section">Monitoring</div>
-  <div class="sb-item" id="sb-alerts" onclick="showPage('alerts',null,this)"><span class="ico">⚡</span>Alert Center <span class="badge r" id="sb-alerts-badge2">—</span></div>
-  <div class="sb-item" id="sb-thresholds" onclick="showPage('thresholds',null,this)"><span class="ico">⚙</span>Thresholds</div>
+  <div class="sb-item" id="sb-alerts" onclick="showPage('alerts',null,this)"><span class="ico">⚡</span>Alerts <span class="badge r" id="sb-alerts-badge2">—</span></div>
   <div class="sb-item" id="sb-analytics" onclick="showPage('analytics',null,this)"><span class="ico">↗</span>Analytics</div>
 </div>
 
 <!-- ══════════ MAIN ══════════ -->
 <div class="main">
   <div class="ticker">
+    <div class="tk"><span class="k">Jobs Active:</span><span class="v g" id="tk-jobs">—</span></div>
+    <div class="tk"><span class="k">Assets Deployed:</span><span class="v" id="tk-assets">—</span></div>
+    <div class="tk"><span class="k">Tanks Critical:</span><span class="v r" id="tk-crits">—</span></div>
     <div class="tk"><span class="k">NaCl:</span><span class="v">$28/bbl</span></div>
-    <div class="tk"><span class="k">CaCl₂ 11.2:</span><span class="v">$48/bbl</span></div>
     <div class="tk"><span class="k">CaCl₂ 11.6:</span><span class="v">$58/bbl</span></div>
     <div class="tk"><span class="k">CaBr₂ 14.2:</span><span class="v">$290/bbl</span></div>
-    <div class="tk"><span class="k">ZnBr₂ 19.2:</span><span class="v">$740/bbl</span></div>
-    <div class="tk"><span class="k">Active Blends:</span><span class="v g" id="tk-blends">—</span></div>
-    <div class="tk"><span class="k">Tanks Critical:</span><span class="v r" id="tk-crits">—</span></div>
-    <div class="tk"><span class="k">Locations:</span><span class="v g">AQ · PQ · MQ</span></div>
     <div class="tk"><span class="k">Pending Orders:</span><span class="v" id="tk-orders">—</span></div>
   </div>
 
@@ -92,42 +89,41 @@
   <div class="page active" id="page-dashboard">
     <div class="g4">
       <div class="card accent-border">
-        <div class="ct" style="margin-bottom:8px">MTD Brine Revenue</div>
-        <div class="kv" id="dash-revenue">$—</div>
-        <div class="kl">Across all grades &amp; operators</div>
-        <div class="kdelta up">↑ 14% vs last month</div>
+        <div class="ct" style="margin-bottom:8px">Active Jobs</div>
+        <div class="kv" id="dash-jobs" style="color:var(--blue)">—</div>
+        <div class="kl">Across all service types</div>
       </div>
       <div class="card">
-        <div class="ct" style="margin-bottom:8px">Barrels Sold MTD</div>
-        <div class="kv" id="dash-bbls">—<span class="ku">bbl</span></div>
-        <div class="kl" id="dash-deliveries">— deliveries completed</div>
-        <div class="kdelta up">↑ 8%</div>
+        <div class="ct" style="margin-bottom:8px">Total Job Value</div>
+        <div class="kv" id="dash-jobvalue">$—</div>
+        <div class="kl">Cost estimates pipeline</div>
       </div>
       <div class="card">
-        <div class="ct" style="margin-bottom:8px">Total Inventory</div>
-        <div class="kv" id="dash-inventory">—<span class="ku">K bbl</span></div>
-        <div class="kl">3 locations · 66 tanks</div>
-        <div class="kdelta up">Healthy stock levels</div>
+        <div class="ct" style="margin-bottom:8px">Assets Deployed</div>
+        <div class="kv" id="dash-deployed">—</div>
+        <div class="kl" id="dash-assetsSub">— total assets</div>
       </div>
       <div class="card">
         <div class="ct" style="margin-bottom:8px">Open Orders</div>
         <div class="kv" id="dash-openorders" style="color:var(--citron)">—</div>
-        <div class="kl" id="dash-pipeline">$— pipeline value</div>
-        <div class="kdelta up">In fulfillment</div>
+        <div class="kl" id="dash-pipeline">$— pipeline</div>
       </div>
     </div>
-    <div class="loc-summary-strip" id="dashLocSummary"></div>
+
+    <!-- Recent Jobs -->
+    <div class="card mb16">
+      <div class="ch"><div class="ct">Recent Jobs</div><button class="btn sm primary" onclick="openModal('newjob')">+ New Job</button></div>
+      <div class="job-grid" id="dashJobGrid"><div style="color:#7a96ae;font-size:12px"><span class="spinner"></span>Loading…</div></div>
+    </div>
+
+    <!-- Tank Summary + Alerts -->
     <div class="g21">
       <div class="card">
         <div class="ch">
-          <div class="ct">Tank Farm — Inventory Snapshot</div>
-          <div style="display:flex;gap:8px;align-items:center">
-            <span class="badge br" id="dash-crit-badge">— critical</span>
-            <span class="badge by" id="dash-warn-badge">— low</span>
-            <span class="ca" onclick="showPage('tanks',document.getElementById('ttab-tanks'))">View All →</span>
-          </div>
+          <div class="ct">Tank Farm — Snapshot</div>
+          <span class="ca" onclick="showPage('tanks',document.getElementById('ttab-tanks'))">View All →</span>
         </div>
-        <div class="tank-grid" id="dashTankGrid"><div style="color:#7a96ae;font-size:12px"><span class="spinner"></span>Loading tanks…</div></div>
+        <div class="tank-grid" id="dashTankGrid"><div style="color:#7a96ae;font-size:12px"><span class="spinner"></span>Loading…</div></div>
       </div>
       <div style="display:flex;flex-direction:column;gap:14px">
         <div class="card" style="flex:1">
@@ -135,33 +131,86 @@
           <div id="dashAlerts"><span class="spinner"></span></div>
         </div>
         <div class="card">
-          <div class="ch"><div class="ct">Quick Blend Check</div><span class="ca" onclick="showPage('blend',document.getElementById('ttab-blend'))">Full Lab →</span></div>
-          <div style="text-align:center;padding:6px 0">
-            <div style="font-family:var(--M);font-size:10px;color:#5a7890;margin-bottom:6px">Target Density (ppg)</div>
-            <input type="range" class="range-inp" id="quickDensity" min="8.33" max="19.2" step="0.1" value="11.6" oninput="quickBlendCalc()">
-            <div style="font-family:var(--H);font-weight:800;font-size:36px;color:var(--citron)" id="quickDensVal">11.6</div>
-            <div style="font-family:var(--M);font-size:10px;color:#7a96ae">ppg</div>
-            <div class="div"></div>
-            <div class="rr"><span class="rl">Achievable?</span><span class="rv g" id="qbFeasible">Yes ✓</span></div>
-            <div class="rr"><span class="rl">Est. price / bbl</span><span class="rv gold" id="qbPrice">$58</span></div>
-          </div>
+          <div class="ch"><div class="ct">Asset Status</div><span class="ca" onclick="showPage('assets')">View All →</span></div>
+          <div id="dashAssetSummary"></div>
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- ═══ JOBS HUB ═══ -->
+  <div class="page" id="page-jobs">
+    <div class="g4" style="margin-bottom:14px">
+      <div class="card"><div class="ct" style="margin-bottom:6px">Total Jobs</div><div class="kv" id="jh-total">—</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">In Progress</div><div class="kv" id="jh-active" style="color:var(--blue)">—</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Awaiting Approval</div><div class="kv" id="jh-pending" style="color:var(--amber)">—</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Completed</div><div class="kv" id="jh-completed" style="color:var(--green)">—</div></div>
+    </div>
+
     <div class="card mb16">
-      <div class="ch"><div class="ct">Recent Orders</div><button class="btn sm primary" onclick="openModal('neworder')">+ New Order</button></div>
-      <table><thead><tr><th>Order #</th><th>Client</th><th>Product</th><th>Volume</th><th>Value</th><th>Status</th><th>Delivery</th><th></th></tr></thead>
-      <tbody id="dashOrdersBody"><tr><td colspan="8" style="text-align:center;color:#7a96ae"><span class="spinner"></span>Loading…</td></tr></tbody></table>
+      <div class="ch">
+        <div class="ct">Jobs Hub</div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <div class="view-tabs" id="jobViewTabs">
+            <div class="view-tab active" onclick="setJobView('grid',this)">Grid</div>
+            <div class="view-tab" onclick="setJobView('kanban',this)">Kanban</div>
+            <div class="view-tab" onclick="setJobView('table',this)">Table</div>
+          </div>
+          <select class="fi" style="width:160px;padding:5px 8px" id="jobFilter" onchange="renderJobsHub()">
+            <option value="all">All Jobs</option>
+            <option value="request">Requests</option>
+            <option value="cost_estimate">Cost Estimate</option>
+            <option value="approved">Approved</option>
+            <option value="warehouse">Warehouse</option>
+            <option value="delivery_ticket">Delivery Ticket</option>
+            <option value="delivered">Delivered</option>
+            <option value="closed">Closed</option>
+          </select>
+          <button class="btn primary" onclick="openModal('newjob')">+ New Job</button>
+        </div>
+      </div>
+      <div id="jobsContent"><span class="spinner"></span> Loading…</div>
+    </div>
+  </div>
+
+  <!-- ═══ JOB DETAIL ═══ -->
+  <div class="page" id="page-jobdetail">
+    <div class="jd-back" onclick="showPage('jobs')">← Back to Jobs Hub</div>
+    <div id="jobDetailContent"><span class="spinner"></span> Loading…</div>
+  </div>
+
+  <!-- ═══ ASSETS ═══ -->
+  <div class="page" id="page-assets">
+    <div class="g4" style="margin-bottom:14px">
+      <div class="card"><div class="ct" style="margin-bottom:6px">Total Assets</div><div class="kv" id="as-total">—</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Available</div><div class="kv" id="as-avail" style="color:var(--green)">—</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Deployed</div><div class="kv" id="as-deployed" style="color:var(--blue)">—</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Maintenance</div><div class="kv" id="as-maint" style="color:var(--amber)">—</div></div>
+    </div>
+    <div class="card mb16">
+      <div class="ch">
+        <div class="ct">Asset Registry</div>
+        <div style="display:flex;gap:8px">
+          <select class="fi" style="width:140px;padding:5px 8px" id="assetFilter" onchange="renderAssets()">
+            <option value="all">All Assets</option>
+            <option value="available">Available</option>
+            <option value="deployed">Deployed</option>
+            <option value="maintenance">Maintenance</option>
+          </select>
+          <button class="btn primary" onclick="openModal('newasset')">+ Register Asset</button>
+        </div>
+      </div>
+      <div class="asset-grid" id="assetGrid"><span class="spinner"></span></div>
     </div>
   </div>
 
   <!-- ═══ TANK FARM ═══ -->
   <div class="page" id="page-tanks">
     <div class="g4" style="margin-bottom:14px">
-      <div class="card"><div class="ct" style="margin-bottom:6px">Total Tanks</div><div class="kv">66</div><div class="kl">3 locations (60 storage + 6 mixing)</div></div>
-      <div class="card"><div class="ct" style="margin-bottom:6px">In Service</div><div class="kv">63</div><div class="kl">3 offline / maintenance</div></div>
-      <div class="card"><div class="ct" style="margin-bottom:6px">Utilization</div><div class="kv" id="tf-util">—<span class="ku">%</span></div><div class="kdelta up">Across all locations</div></div>
-      <div class="card"><div class="ct" style="margin-bottom:6px">Critical Alerts</div><div class="kv" id="tf-crits" style="color:var(--red)">—</div><div class="kl">Require attention now</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Total Tanks</div><div class="kv">66</div><div class="kl">3 locations</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Utilization</div><div class="kv" id="tf-util">—<span class="ku">%</span></div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Critical</div><div class="kv" id="tf-crits" style="color:var(--red)">—</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Total Inventory</div><div class="kv" id="tf-inv">—<span class="ku">K bbl</span></div></div>
     </div>
     <div class="loc-tabs">
       <div class="loc-tab active-aq" id="ltab-AQ" onclick="switchLocTab('AQ')"><span class="loc-pip pip-aq"></span>AQ — Aquifer Point</div>
@@ -169,104 +218,35 @@
       <div class="loc-tab" id="ltab-MQ" onclick="switchLocTab('MQ')"><span class="loc-pip pip-mq"></span>MQ — Midland Quay</div>
     </div>
     <div id="loc-panel-AQ"><div class="loc-header aq"><div><div class="loc-name aq">AQ</div><div class="loc-sub">Aquifer Point · 20 Storage · 2 Mixing</div></div><div class="loc-stats" id="loc-stats-AQ"></div></div>
-      <div class="card mb16"><div class="ch"><div class="ct">Storage Tanks — AQ</div><div style="display:flex;gap:8px;flex-wrap:wrap">
-        <input class="tc-search" placeholder="Search…" id="tankSearch-AQ" oninput="filterTanks('AQ')">
-        <div class="tc-filter active" onclick="setTankFilter('all',this,'AQ')">All</div>
-        <div class="tc-filter" onclick="setTankFilter('crit',this,'AQ')">Critical</div>
-        <div class="tc-filter" onclick="setTankFilter('warn',this,'AQ')">Low</div>
-        <div class="tc-filter" onclick="setTankFilter('ok',this,'AQ')">OK</div>
-        <button class="btn sm" onclick="openModal('addtank')">+ Add Tank</button>
-      </div></div>
-      <div class="tank-grid" id="tankGrid-AQ"></div>
-      <div class="mix-section-label mt12">Mixing / Blend Tanks</div>
-      <div class="tank-grid" id="mixGrid-AQ"></div></div>
-    </div>
+      <div class="card mb16"><div class="ch"><div class="ct">Storage Tanks — AQ</div></div><div class="tank-grid" id="tankGrid-AQ"></div>
+      <div class="mix-section-label mt12">Mixing / Blend Tanks</div><div class="tank-grid" id="mixGrid-AQ"></div></div></div>
     <div id="loc-panel-PQ" style="display:none"><div class="loc-header pq"><div><div class="loc-name pq">PQ</div><div class="loc-sub">Permian Quarter · 20 Storage · 2 Mixing</div></div><div class="loc-stats" id="loc-stats-PQ"></div></div>
-      <div class="card mb16"><div class="ch"><div class="ct">Storage Tanks — PQ</div><div style="display:flex;gap:8px;flex-wrap:wrap">
-        <input class="tc-search" placeholder="Search…" id="tankSearch-PQ" oninput="filterTanks('PQ')">
-        <div class="tc-filter active" onclick="setTankFilter('all',this,'PQ')">All</div>
-        <div class="tc-filter" onclick="setTankFilter('crit',this,'PQ')">Critical</div>
-        <div class="tc-filter" onclick="setTankFilter('warn',this,'PQ')">Low</div>
-        <div class="tc-filter" onclick="setTankFilter('ok',this,'PQ')">OK</div>
-        <button class="btn sm" onclick="openModal('addtank')">+ Add Tank</button>
-      </div></div>
-      <div class="tank-grid" id="tankGrid-PQ"></div>
-      <div class="mix-section-label mt12">Mixing / Blend Tanks</div>
-      <div class="tank-grid" id="mixGrid-PQ"></div></div>
-    </div>
+      <div class="card mb16"><div class="ch"><div class="ct">Storage Tanks — PQ</div></div><div class="tank-grid" id="tankGrid-PQ"></div>
+      <div class="mix-section-label mt12">Mixing / Blend Tanks</div><div class="tank-grid" id="mixGrid-PQ"></div></div></div>
     <div id="loc-panel-MQ" style="display:none"><div class="loc-header mq"><div><div class="loc-name mq">MQ</div><div class="loc-sub">Midland Quay · 20 Storage · 2 Mixing</div></div><div class="loc-stats" id="loc-stats-MQ"></div></div>
-      <div class="card mb16"><div class="ch"><div class="ct">Storage Tanks — MQ</div><div style="display:flex;gap:8px;flex-wrap:wrap">
-        <input class="tc-search" placeholder="Search…" id="tankSearch-MQ" oninput="filterTanks('MQ')">
-        <div class="tc-filter active" onclick="setTankFilter('all',this,'MQ')">All</div>
-        <div class="tc-filter" onclick="setTankFilter('crit',this,'MQ')">Critical</div>
-        <div class="tc-filter" onclick="setTankFilter('warn',this,'MQ')">Low</div>
-        <div class="tc-filter" onclick="setTankFilter('ok',this,'MQ')">OK</div>
-        <button class="btn sm" onclick="openModal('addtank')">+ Add Tank</button>
-      </div></div>
-      <div class="tank-grid" id="tankGrid-MQ"></div>
-      <div class="mix-section-label mt12">Mixing / Blend Tanks</div>
-      <div class="tank-grid" id="mixGrid-MQ"></div></div>
-    </div>
+      <div class="card mb16"><div class="ch"><div class="ct">Storage Tanks — MQ</div></div><div class="tank-grid" id="tankGrid-MQ"></div>
+      <div class="mix-section-label mt12">Mixing / Blend Tanks</div><div class="tank-grid" id="mixGrid-MQ"></div></div></div>
   </div>
 
   <!-- ═══ BLEND LAB ═══ -->
   <div class="page" id="page-blend">
     <div class="blend-wrap">
-      <div>
-        <div class="card mb16">
-          <div class="ch"><div class="ct">🧪 Brine Blend Calculator</div><button class="btn sm primary" onclick="calcBlend()">Recalculate</button></div>
-          <p class="text-xs text-muted" style="margin-bottom:14px">Enter target density and volume. The calculator finds the optimal blend ratio and shows your real margin.</p>
-          <div class="fr" style="margin-bottom:10px">
-            <div class="fg"><label class="fl">Location</label><select class="fi" id="blendLoc" onchange="calcBlend()"><option value="AQ">AQ — Aquifer Point</option><option value="PQ">PQ — Permian Quarter</option><option value="MQ">MQ — Midland Quay</option></select></div>
-            <div class="fg"><label class="fl">Mixing Tank</label><select class="fi" id="blendMixTank"><option>MX-01 (Blend Buffer A)</option><option>MX-02 (Blend Buffer B)</option></select></div>
-          </div>
-          <div class="fr" style="margin-bottom:14px">
-            <div class="fg"><label class="fl">Target Density (ppg)</label><input class="fi" id="blendTarget" type="number" value="12.5" step="0.1" min="8.33" max="21" oninput="calcBlend()"></div>
-            <div class="fg"><label class="fl">Target Volume (bbl)</label><input class="fi" id="blendVol" type="number" value="500" oninput="calcBlend()"></div>
-          </div>
-          <div class="ct" style="margin-bottom:8px">Available Source Brines</div>
-          <table style="margin-bottom:10px"><thead><tr><th>Use</th><th>Source</th><th>Tank</th><th>Density ppg</th><th>Avail bbl</th><th>$/bbl</th></tr></thead><tbody>
-            <tr><td><input type="checkbox" id="bc1" checked onchange="calcBlend()"></td><td>NaCl Brine</td><td class="gold">AQ-T01</td><td><input class="fi" id="bd1" type="number" value="9.0" step="0.1" style="width:70px" oninput="calcBlend()"></td><td class="text-xs text-muted">1,640</td><td class="text-xs text-muted">$28</td></tr>
-            <tr><td><input type="checkbox" id="bc2" checked onchange="calcBlend()"></td><td>CaCl₂ 11.2</td><td class="gold">AQ-T10</td><td><input class="fi" id="bd2" type="number" value="11.2" step="0.1" style="width:70px" oninput="calcBlend()"></td><td class="text-xs text-muted">1,600</td><td class="text-xs text-muted">$48</td></tr>
-            <tr><td><input type="checkbox" id="bc3" onchange="calcBlend()"></td><td>CaCl₂ 11.6</td><td class="gold">AQ-T04</td><td><input class="fi" id="bd3" type="number" value="11.6" step="0.1" style="width:70px" oninput="calcBlend()"></td><td class="text-xs text-muted">1,820</td><td class="text-xs text-muted">$58</td></tr>
-            <tr><td><input type="checkbox" id="bc4" onchange="calcBlend()"></td><td>CaBr₂ 14.2</td><td class="gold">PQ-T05</td><td><input class="fi" id="bd4" type="number" value="14.2" step="0.1" style="width:70px" oninput="calcBlend()"></td><td class="text-xs text-muted">300</td><td class="text-xs text-muted">$290</td></tr>
-            <tr><td><input type="checkbox" id="bc5" onchange="calcBlend()"></td><td>ZnBr₂ 19.2</td><td class="gold">MQ-T05</td><td><input class="fi" id="bd5" type="number" value="19.2" step="0.1" style="width:70px" oninput="calcBlend()"></td><td class="text-xs text-muted">620</td><td class="text-xs text-muted">$740</td></tr>
-          </tbody></table>
-          <div class="result-panel" id="blendResultPanel">
-            <div class="rr"><span class="rl">Blend feasible?</span><span class="rv g" id="bFeasible">—</span></div>
-            <div class="rr"><span class="rl">Source 1 volume</span><span class="rv mono" id="bV1">—</span></div>
-            <div class="rr"><span class="rl">Source 2 volume</span><span class="rv mono" id="bV2">—</span></div>
-            <div class="rr"><span class="rl">Achieved density</span><span class="rv gold" id="bDens">—</span></div>
-            <div style="height:1px;background:#d0dce8;margin:6px 0"></div>
-            <div class="rr"><span class="rl">Material cost</span><span class="rv mono" id="bCost">—</span></div>
-            <div class="rr"><span class="rl">Estimated sale price</span><span class="rv g" id="bSale">—</span></div>
-            <div class="rr"><span class="rl">Gross margin</span><span class="rv g" id="bMargin">—</span></div>
-            <div class="rr"><span class="rl">Profit on this blend</span><span class="rv g" id="bProfit">—</span></div>
-          </div>
-          <div style="margin-top:10px;display:flex;gap:8px">
-            <button class="btn primary" onclick="openModal('blendjob')">▶ Create Blend Job</button>
-            <button class="btn" onclick="copyBlendRecipe()">Copy Recipe</button>
-          </div>
+      <div class="card">
+        <div class="ch"><div class="ct">🧪 Brine Blend Calculator</div><button class="btn sm primary" onclick="calcBlend()">Recalculate</button></div>
+        <div class="fr" style="margin-bottom:10px">
+          <div class="fg"><label class="fl">Target Density (ppg)</label><input class="fi" id="blendTarget" type="number" value="12.5" step="0.1" min="8.33" max="21" oninput="calcBlend()"></div>
+          <div class="fg"><label class="fl">Target Volume (bbl)</label><input class="fi" id="blendVol" type="number" value="500" oninput="calcBlend()"></div>
+        </div>
+        <div class="result-panel" id="blendResultPanel">
+          <div class="rr"><span class="rl">Blend feasible?</span><span class="rv g" id="bFeasible">—</span></div>
+          <div class="rr"><span class="rl">Achieved density</span><span class="rv gold" id="bDens">—</span></div>
+          <div class="rr"><span class="rl">Material cost</span><span class="rv mono" id="bCost">—</span></div>
+          <div class="rr"><span class="rl">Est. sale price</span><span class="rv g" id="bSale">—</span></div>
         </div>
       </div>
-      <div style="display:flex;flex-direction:column;gap:14px">
-        <div class="card">
-          <div class="ch"><div class="ct">Achievable Densities</div></div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-            <div class="spec"><div class="spec-v">8.33</div><div class="spec-l">Fresh H₂O</div></div>
-            <div class="spec"><div class="spec-v">9.0</div><div class="spec-l">NaCl</div></div>
-            <div class="spec"><div class="spec-v">11.2</div><div class="spec-l">CaCl₂</div></div>
-            <div class="spec"><div class="spec-v">11.6</div><div class="spec-l">CaCl₂</div></div>
-            <div class="spec"><div class="spec-v">14.2</div><div class="spec-l">CaBr₂</div></div>
-            <div class="spec"><div class="spec-v">15.1</div><div class="spec-l">CaCl₂/CaBr₂</div></div>
-            <div class="spec"><div class="spec-v">17.5</div><div class="spec-l">CaCl₂/ZnBr₂</div></div>
-            <div class="spec"><div class="spec-v">19.2</div><div class="spec-l">ZnBr₂</div></div>
-          </div>
-        </div>
-        <div class="card" style="flex:1">
-          <div class="ch"><div class="ct">Active Blend Jobs</div></div>
-          <div id="blendJobList"><span class="spinner"></span></div>
-        </div>
+      <div class="card">
+        <div class="ch"><div class="ct">Active Blend Jobs</div></div>
+        <div id="blendJobList"><span class="spinner"></span></div>
       </div>
     </div>
   </div>
@@ -274,10 +254,10 @@
   <!-- ═══ ORDERS ═══ -->
   <div class="page" id="page-orders">
     <div class="g4">
-      <div class="card"><div class="ct" style="margin-bottom:6px">Open Orders</div><div class="kv" id="ord-open" style="color:var(--citron)">—</div><div class="kl">Awaiting fulfillment</div></div>
-      <div class="card"><div class="ct" style="margin-bottom:6px">Pipeline Value</div><div class="kv" id="ord-pipeline">$—</div><div class="kdelta up">Strong backlog</div></div>
-      <div class="card"><div class="ct" style="margin-bottom:6px">MTD Delivered</div><div class="kv" id="ord-delivered">—</div><div class="kdelta up">Completed orders</div></div>
-      <div class="card"><div class="ct" style="margin-bottom:6px">MTD Revenue</div><div class="kv" id="ord-revenue" style="color:var(--green)">$—</div><div class="kdelta up">↑ 14%</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Open Orders</div><div class="kv" id="ord-open" style="color:var(--citron)">—</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Pipeline Value</div><div class="kv" id="ord-pipeline">$—</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Delivered</div><div class="kv" id="ord-delivered">—</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">MTD Revenue</div><div class="kv" id="ord-revenue" style="color:var(--green)">$—</div></div>
     </div>
     <div class="card mb16">
       <div class="ch"><div class="ct">Order Management</div>
@@ -289,166 +269,51 @@
           <button class="btn primary" onclick="openModal('neworder')">+ New Order</button>
         </div>
       </div>
-      <table><thead><tr><th>Order #</th><th>Date</th><th>Client</th><th>Product</th><th>Density</th><th>Volume</th><th>Value</th><th>Status</th><th>Delivery</th><th>Action</th></tr></thead>
-      <tbody id="fullOrdersBody"><tr><td colspan="10" style="text-align:center;color:#7a96ae"><span class="spinner"></span>Loading…</td></tr></tbody></table>
+      <table><thead><tr><th>Order #</th><th>Date</th><th>Client</th><th>Product</th><th>Volume</th><th>Value</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody id="fullOrdersBody"><tr><td colspan="8" style="text-align:center;color:#7a96ae"><span class="spinner"></span></td></tr></tbody></table>
     </div>
   </div>
 
-  <!-- ═══ CUSTOMER PORTAL ═══ -->
+  <!-- ═══ PORTAL ═══ -->
   <div class="page" id="page-portal">
     <div class="portal-hero">
       <div class="portal-hero-left">
         <h2>Customer Self-Service Portal</h2>
-        <p>Operators can browse live inventory, get instant quotes, and place orders 24/7 — without calling you.</p>
-        <div style="display:flex;gap:8px;margin-top:12px">
-          <button class="btn cyan" onclick="switchPortalView('customer')">Preview Customer View</button>
-          <button class="btn" onclick="copyPortalLink()">Copy Portal Link</button>
-        </div>
+        <p>Operators can browse live inventory, get instant quotes, and place orders 24/7.</p>
       </div>
-      <div class="portal-hero-right">
-        <div class="portal-url">brineops.com/order/your-company</div>
-        <div class="text-xs text-muted">Share this link with your operators</div>
-        <div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end">
-          <span class="badge bg">Portal Active</span><span class="badge bc">12 operators registered</span>
-        </div>
-      </div>
+      <div class="portal-hero-right"><div class="portal-url">esg-operations.com/order</div></div>
     </div>
-    <div class="g3" style="margin-bottom:16px">
-      <div class="card"><div class="ct" style="margin-bottom:6px">Portal Orders (30d)</div><div class="kv" style="color:#0068b0">14</div><div class="kl">Self-service</div></div>
-      <div class="card"><div class="ct" style="margin-bottom:6px">Portal Revenue (30d)</div><div class="kv" style="color:var(--green)">$88<span class="ku">K</span></div><div class="kl">While you slept</div></div>
-      <div class="card"><div class="ct" style="margin-bottom:6px">Avg Order Value</div><div class="kv">$6.3<span class="ku">K</span></div><div class="kl">Per portal order</div></div>
-    </div>
-    <div class="flex gap8 items-center mb16">
-      <div class="ct">View Mode:</div>
-      <div class="view-toggle"><div class="vt active" id="vt-admin" onclick="switchPortalView('admin')">Admin</div><div class="vt" id="vt-customer" onclick="switchPortalView('customer')">Customer Preview</div></div>
-    </div>
-    <div id="portal-admin-view">
-      <div class="card mb16"><div class="ch"><div class="ct">Product Catalog</div><button class="btn sm" onclick="openModal('addproduct')">+ Add Product</button></div>
-      <div class="product-catalog" id="productCatalog"></div></div>
-      <div class="card"><div class="ch"><div class="ct">Recent Portal Orders</div></div>
-      <table><thead><tr><th>Order #</th><th>Operator</th><th>Company</th><th>Product</th><th>Volume</th><th>Value</th><th>Placed</th><th>Status</th></tr></thead>
-      <tbody id="portalOrdersBody"><tr><td colspan="8" style="text-align:center;color:#7a96ae"><span class="spinner"></span></td></tr></tbody></table></div>
-    </div>
-    <div id="portal-customer-view" style="display:none">
-      <div style="background:#f0f5fa;border:2px dashed var(--blue);border-radius:10px;padding:24px">
-        <div style="font-family:var(--M);font-size:10px;color:#0068b0;letter-spacing:2px;text-transform:uppercase;margin-bottom:16px">▶ Customer View Preview</div>
-        <div style="font-family:var(--H);font-weight:800;font-size:22px;color:#0d2240;margin-bottom:4px">Order Completion Brine</div>
-        <p class="text-xs text-muted" style="margin-bottom:16px">Live inventory — prices update in real time.</p>
-        <div class="product-catalog" id="customerCatalog"></div>
-        <div style="margin-top:16px;padding:16px;background:#eaf2fa;border-radius:8px;border:1px solid var(--border2)">
-          <div style="font-family:var(--H);font-weight:700;font-size:14px;color:#0d2240;margin-bottom:10px">Quick Order</div>
-          <div class="fr" style="margin-bottom:10px">
-            <div class="fg"><label class="fl">Select Product</label><select class="fi" id="custProduct" onchange="updateCustSummary()"><option value="28">NaCl 9.0 ppg — $28/bbl</option><option value="48">CaCl₂ 11.2 ppg — $48/bbl</option><option value="58" selected>CaCl₂ 11.6 ppg — $58/bbl</option><option value="290">CaBr₂ 14.2 ppg — $290/bbl</option></select></div>
-            <div class="fg"><label class="fl">Volume (bbl)</label><input class="fi" type="number" placeholder="500" id="custVol" oninput="updateCustSummary()"></div>
-          </div>
-          <div class="fg"><label class="fl">Delivery Location / Pad</label><input class="fi" id="custPad" placeholder="e.g. Pad 7, Sec 24, Block 36"></div>
-          <div class="fg"><label class="fl">Requested Delivery Date</label><input class="fi" id="custDelivDate" type="date"></div>
-          <div class="fg"><label class="fl">Purchase Order Number</label><input class="fi" id="custPONumber" placeholder="e.g. PO-2024-00142"></div>
-          <div id="custOrderSummary" style="display:none" class="order-summary">
-            <div class="os-line"><span class="text-muted">Volume</span><span id="custSumVol">—</span></div>
-            <div class="os-line"><span class="text-muted">Price/bbl</span><span id="custSumPpb">—</span></div>
-            <div class="os-total"><span class="label">Total</span><span class="val" id="custSumTotal">—</span></div>
-          </div>
-          <button class="btn primary w100" style="margin-top:10px" id="custSubmitBtn" onclick="custSubmitOrder()">Submit Order →</button>
-        </div>
-      </div>
-    </div>
+    <div class="card mb16"><div class="ch"><div class="ct">Product Catalog</div></div>
+    <div class="product-catalog" id="productCatalog"></div></div>
   </div>
 
-  <!-- ═══ ALERT CENTER ═══ -->
+  <!-- ═══ ALERTS ═══ -->
   <div class="page" id="page-alerts">
     <div class="g4" style="margin-bottom:14px">
-      <div class="card"><div class="ct" style="margin-bottom:6px">Active Alerts</div><div class="kv" id="al-total" style="color:var(--red)">—</div><div class="kl">Require action</div></div>
-      <div class="card"><div class="ct" style="margin-bottom:6px">Critical</div><div class="kv" id="al-crits" style="color:var(--red)">—</div><div class="kl">Below crit threshold</div></div>
-      <div class="card"><div class="ct" style="margin-bottom:6px">Warning</div><div class="kv" id="al-warns" style="color:var(--amber)">—</div><div class="kl">Below warn threshold</div></div>
-      <div class="card"><div class="ct" style="margin-bottom:6px">Last Alert</div><div class="kv" style="font-size:18px;color:#5a7890">Live</div><div class="kl">Real-time monitoring</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Active</div><div class="kv" id="al-total" style="color:var(--red)">—</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Critical</div><div class="kv" id="al-crits" style="color:var(--red)">—</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Warning</div><div class="kv" id="al-warns" style="color:var(--amber)">—</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Status</div><div class="kv" style="font-size:18px;color:#5a7890">Live</div></div>
     </div>
-    <div class="g21">
-      <div>
-        <div class="card mb16">
-          <div class="ch"><div class="ct">Active Alerts</div>
-            <div style="display:flex;gap:8px">
-              <button class="btn sm" onclick="ackAllAlerts()">Acknowledge All</button>
-              <button class="btn sm primary" onclick="showPage('thresholds',null)">Set Thresholds</button>
-            </div>
-          </div>
-          <div class="alert-feed" id="alertFeed"><span class="spinner"></span></div>
-        </div>
-        <div class="card"><div class="ch"><div class="ct">Alert History (24h)</div></div>
-          <table><thead><tr><th>Time</th><th>Loc</th><th>Type</th><th>Tank</th><th>Detail</th><th>Status</th></tr></thead>
-          <tbody id="alertHistoryBody"></tbody></table></div>
-      </div>
-      <div>
-        <div class="card mb16">
-          <div class="ch"><div class="ct">Notification Settings</div></div>
-          <div style="display:flex;flex-direction:column;gap:10px">
-            <div style="background:#f0f5fa;border:1px solid #d0dce8;border-radius:5px;padding:10px 12px"><div class="flex justify-between items-center"><span class="text-xs" style="color:#0d2240">SMS Alerts</span><span class="badge bg">On</span></div><div class="text-xs text-muted mt8">Critical + Warning · All 3 locations</div></div>
-            <div style="background:#f0f5fa;border:1px solid #d0dce8;border-radius:5px;padding:10px 12px"><div class="flex justify-between items-center"><span class="text-xs" style="color:#0d2240">Email Digest</span><span class="badge bg">On</span></div><div class="text-xs text-muted mt8">Daily 6am summary</div></div>
-            <div style="background:#f0f5fa;border:1px solid #d0dce8;border-radius:5px;padding:10px 12px"><div class="flex justify-between items-center"><span class="text-xs" style="color:#0d2240">Auto-Reorder Trigger</span><span class="badge by">Manual</span></div><div class="text-xs text-muted mt8">Enable to auto-contact supplier</div></div>
-            <button class="btn w100" onclick="showToast('⚙','Notification settings updated')">Save Settings</button>
-          </div>
-        </div>
-        <div class="card"><div class="ct" style="margin-bottom:10px">Reorder Contacts</div>
-          <div style="display:flex;flex-direction:column;gap:6px">
-            <div style="background:#f0f5fa;border:1px solid #d0dce8;border-radius:4px;padding:8px 10px"><div class="text-xs" style="color:#0d2240">Southwest Brine Supply</div><div class="mono text-xs text-muted">(432) 555-0182</div></div>
-            <div style="background:#f0f5fa;border:1px solid #d0dce8;border-radius:4px;padding:8px 10px"><div class="text-xs" style="color:#0d2240">Permian Chemical Dist.</div><div class="mono text-xs text-muted">(432) 555-0294</div></div>
-            <button class="btn sm w100 mt8">+ Add Contact</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ═══ THRESHOLDS ═══ -->
-  <div class="page" id="page-thresholds">
     <div class="card mb16">
-      <div class="ch"><div class="ct">Tank Alert Thresholds — All Locations</div>
-        <div style="display:flex;gap:8px;align-items:center">
-          <span class="text-xs text-muted">Set low-level % per tank. Alerts fire when inventory falls below threshold.</span>
-          <button class="btn sm primary" onclick="saveThresholds()">Save All</button>
-        </div>
-      </div>
-      <div id="thresholdList-AQ" style="margin-bottom:16px">
-        <div style="font-family:var(--H);font-weight:700;font-size:12px;letter-spacing:1px;color:var(--aq);text-transform:uppercase;padding:10px 0 4px;border-bottom:2px solid rgba(0,120,200,.2);margin-bottom:8px">AQ — Aquifer Point</div>
-        <div id="thresh-inner-AQ"></div>
-      </div>
-      <div id="thresholdList-PQ" style="margin-bottom:16px">
-        <div style="font-family:var(--H);font-weight:700;font-size:12px;letter-spacing:1px;color:var(--pq);text-transform:uppercase;padding:10px 0 4px;border-bottom:2px solid rgba(122,136,0,.2);margin-bottom:8px">PQ — Permian Quarter</div>
-        <div id="thresh-inner-PQ"></div>
-      </div>
-      <div>
-        <div style="font-family:var(--H);font-weight:700;font-size:12px;letter-spacing:1px;color:var(--mq);text-transform:uppercase;padding:10px 0 4px;border-bottom:2px solid rgba(139,47,201,.2);margin-bottom:8px">MQ — Midland Quay</div>
-        <div id="thresh-inner-MQ"></div>
-      </div>
+      <div class="ch"><div class="ct">Active Alerts</div><button class="btn sm" onclick="ackAllAlerts()">Acknowledge All</button></div>
+      <div class="alert-feed" id="alertFeed"><span class="spinner"></span></div>
     </div>
-  </div>
-
-  <!-- ═══ CATALOG ═══ -->
-  <div class="page" id="page-catalog">
-    <div class="card mb16"><div class="ch"><div class="ct">Product Catalog</div><button class="btn primary sm" onclick="openModal('addproduct')">+ Add Product</button></div>
-    <div class="product-catalog" id="adminCatalog"></div></div>
-  </div>
-
-  <!-- ═══ CLIENTS ═══ -->
-  <div class="page" id="page-clients">
-    <div class="card mb16"><div class="ch"><div class="ct">Client Accounts</div><button class="btn primary sm" onclick="showToast('✓','Invite sent to operator')">+ Invite Operator</button></div>
-    <table><thead><tr><th>Company</th><th>Contact</th><th>MTD Orders</th><th>MTD Spend</th><th>Portal Access</th><th>Last Order</th></tr></thead>
-    <tbody id="clientsBody"><tr><td colspan="6" style="text-align:center;color:#7a96ae"><span class="spinner"></span></td></tr></tbody></table></div>
   </div>
 
   <!-- ═══ ANALYTICS ═══ -->
   <div class="page" id="page-analytics">
     <div class="g4">
-      <div class="card"><div class="ct" style="margin-bottom:6px">YTD Revenue</div><div class="kv" id="an-ytd">$—</div><div class="kdelta up">↑ 22% vs prior year</div></div>
-      <div class="card"><div class="ct" style="margin-bottom:6px">Avg $/bbl</div><div class="kv" id="an-avgbbl" style="color:var(--citron)">$—</div><div class="kl">Blended across all grades</div></div>
-      <div class="card"><div class="ct" style="margin-bottom:6px">Best Grade (Margin)</div><div class="kv" style="color:var(--green)">62<span class="ku">%</span></div><div class="kl">ZnBr₂ 19.2 ppg</div></div>
-      <div class="card"><div class="ct" style="margin-bottom:6px">Active Clients</div><div class="kv" id="an-clients">—</div><div class="kdelta up">Registered operators</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Total Revenue</div><div class="kv" id="an-ytd">$—</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Avg Job Value</div><div class="kv" id="an-avgjob" style="color:var(--citron)">$—</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Jobs Completed</div><div class="kv" id="an-completed" style="color:var(--green)">—</div></div>
+      <div class="card"><div class="ct" style="margin-bottom:6px">Active Clients</div><div class="kv" id="an-clients">—</div></div>
     </div>
     <div class="g2">
-      <div class="card"><div class="ch"><div class="ct">Revenue by Product Grade (MTD)</div></div>
-      <table><thead><tr><th>Product</th><th>Bbls Sold</th><th>Revenue</th><th>Share</th></tr></thead><tbody id="an-byProduct"><tr><td colspan="4" style="text-align:center;color:#7a96ae"><span class="spinner"></span></td></tr></tbody></table></div>
-      <div class="card"><div class="ch"><div class="ct">Top Clients (MTD)</div></div>
-      <table><thead><tr><th>Company</th><th>Revenue</th><th>Orders</th></tr></thead><tbody id="an-byClient"><tr><td colspan="3" style="text-align:center;color:#7a96ae"><span class="spinner"></span></td></tr></tbody></table></div>
+      <div class="card"><div class="ch"><div class="ct">Revenue by Service Type</div></div>
+      <div id="an-byService"></div></div>
+      <div class="card"><div class="ch"><div class="ct">Top Clients</div></div>
+      <table><thead><tr><th>Client</th><th>Jobs</th><th>Value</th></tr></thead><tbody id="an-byClient"></tbody></table></div>
     </div>
   </div>
 
@@ -457,74 +322,116 @@
 </div><!-- body -->
 
 <!-- ══════════ MODALS ══════════ -->
+
+<!-- New Job Modal -->
+<div class="overlay" id="overlay-newjob" onclick="maybeCloseModal(event,'newjob')">
+  <div class="modal wide" onclick="event.stopPropagation()">
+    <div class="modal-title">New Job — Client Request</div>
+    <div class="fr">
+      <div class="fg"><label class="fl">Client</label><select class="fi" id="nj-client" onchange="fillClientInfo()"><option value="">— Select Client —</option></select></div>
+      <div class="fg"><label class="fl">Contact Person</label><input class="fi" id="nj-contact" placeholder="e.g. J. Martinez"></div>
+    </div>
+    <div class="fr">
+      <div class="fg"><label class="fl">Service Type</label><select class="fi" id="nj-service">
+        <option value="Oily Water Filtration">Oily Water Filtration</option>
+        <option value="Brine Filtration">Brine Filtration</option>
+        <option value="Wellbore Cleanup">Wellbore Cleanup</option>
+        <option value="Completion Fluids">Completion Fluids</option>
+        <option value="Salt Sales">Salt Sales</option>
+      </select></div>
+      <div class="fg"><label class="fl">Priority</label><select class="fi" id="nj-priority">
+        <option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option>
+      </select></div>
+    </div>
+    <div class="fg"><label class="fl">Description</label><input class="fi" id="nj-desc" placeholder="Describe the job requirements…"></div>
+    <div class="fr">
+      <div class="fg"><label class="fl">Well Name</label><input class="fi" id="nj-well" placeholder="e.g. Pioneer H-14"></div>
+      <div class="fg"><label class="fl">Field Location</label><input class="fi" id="nj-location" placeholder="e.g. Midland Basin Pad 7"></div>
+    </div>
+    <div class="fr">
+      <div class="fg"><label class="fl">Requested Date</label><input class="fi" type="date" id="nj-date"></div>
+      <div class="fg"><label class="fl">PO Number</label><input class="fi" id="nj-po" placeholder="e.g. PO-2026-0042"></div>
+    </div>
+    <div class="modal-actions"><button class="btn" onclick="closeModal('newjob')">Cancel</button><button class="btn primary" onclick="submitNewJob()">Create Job →</button></div>
+  </div>
+</div>
+
+<!-- New Order Modal -->
 <div class="overlay" id="overlay-neworder" onclick="maybeCloseModal(event,'neworder')">
   <div class="modal" onclick="event.stopPropagation()">
     <div class="modal-title">New Brine Sales Order</div>
-    <div class="fr"><div class="fg"><label class="fl">Client Company</label><input class="fi" id="no-client" placeholder="e.g. Pioneer Natural Resources"></div><div class="fg"><label class="fl">Contact Name</label><input class="fi" id="no-contact" placeholder="e.g. J. Martinez"></div></div>
+    <div class="fr"><div class="fg"><label class="fl">Client</label><input class="fi" id="no-client" placeholder="e.g. Pioneer"></div><div class="fg"><label class="fl">Contact</label><input class="fi" id="no-contact"></div></div>
     <div class="fr">
-      <div class="fg"><label class="fl">Fulfillment Location</label><select class="fi" id="no-loc"><option value="AQ">AQ — Aquifer Point</option><option value="PQ">PQ — Permian Quarter</option><option value="MQ">MQ — Midland Quay</option></select></div>
       <div class="fg"><label class="fl">Product</label><select class="fi" id="no-product" onchange="updateOrderSummary()"><option value="28">NaCl 9.0 ppg — $28/bbl</option><option value="48">CaCl₂ 11.2 ppg — $48/bbl</option><option value="58" selected>CaCl₂ 11.6 ppg — $58/bbl</option><option value="290">CaBr₂ 14.2 ppg — $290/bbl</option><option value="740">ZnBr₂ 19.2 ppg — $740/bbl</option></select></div>
+      <div class="fg"><label class="fl">Volume (bbl)</label><input class="fi" type="number" id="no-vol" placeholder="500" oninput="updateOrderSummary()"></div>
     </div>
-    <div class="fr"><div class="fg"><label class="fl">Volume (bbl)</label><input class="fi" type="number" id="no-vol" placeholder="500" oninput="updateOrderSummary()"></div><div class="fg"><label class="fl">Price/bbl ($)</label><input class="fi" type="number" id="no-price" placeholder="58.00" oninput="updateOrderSummary()"></div></div>
-    <div class="fr"><div class="fg"><label class="fl">Delivery Date</label><input class="fi" type="date" id="no-deliv"></div><div class="fg"><label class="fl">Purchase Order #</label><input class="fi" id="no-po" placeholder="e.g. PO-2024-00142"></div></div>
-    <div class="fg"><label class="fl">Delivery Location / Pad</label><input class="fi" id="no-pad" placeholder="e.g. Pad 7, Section 24, Block 36"></div>
+    <div class="fr"><div class="fg"><label class="fl">Delivery Date</label><input class="fi" type="date" id="no-deliv"></div><div class="fg"><label class="fl">PO #</label><input class="fi" id="no-po"></div></div>
     <div class="order-summary" id="orderSummaryPanel" style="display:none">
       <div class="os-line"><span class="text-muted">Volume</span><span id="os-vol">—</span></div>
-      <div class="os-line"><span class="text-muted">Price/bbl</span><span id="os-ppb">—</span></div>
-      <div class="os-total"><span class="label">Estimated Total</span><span class="val" id="os-total">—</span></div>
+      <div class="os-total"><span class="label">Total</span><span class="val" id="os-total">—</span></div>
     </div>
     <div class="modal-actions"><button class="btn" onclick="closeModal('neworder')">Cancel</button><button class="btn primary" onclick="submitOrder()">Create Order</button></div>
   </div>
 </div>
 
-<div class="overlay" id="overlay-blendjob" onclick="maybeCloseModal(event,'blendjob')">
+<!-- Add Cost Modal -->
+<div class="overlay" id="overlay-addcost" onclick="maybeCloseModal(event,'addcost')">
   <div class="modal" onclick="event.stopPropagation()">
-    <div class="modal-title">Start Blend Job</div>
-    <div class="fr"><div class="fg"><label class="fl">Location</label><select class="fi" id="bj-loc"><option>AQ — Aquifer Point</option><option>PQ — Permian Quarter</option><option>MQ — Midland Quay</option></select></div><div class="fg"><label class="fl">Mixing Tank</label><select class="fi" id="bj-mixtank"><option>MX-01</option><option>MX-02</option></select></div></div>
-    <div class="fr"><div class="fg"><label class="fl">Target Density (ppg)</label><input class="fi" type="number" id="bj-dens" value="12.5" step="0.1"></div><div class="fg"><label class="fl">Target Volume (bbl)</label><input class="fi" type="number" id="bj-vol" value="500"></div></div>
-    <div class="fr"><div class="fg"><label class="fl">Linked Order #</label><input class="fi" id="bj-order" placeholder="e.g. 1042"></div><div class="fg"><label class="fl">Operator</label><input class="fi" id="bj-op" placeholder="Name or badge #"></div></div>
-    <div class="fg"><label class="fl">Notes</label><input class="fi" id="bj-notes" placeholder="Any special instructions…"></div>
-    <div class="modal-actions"><button class="btn" onclick="closeModal('blendjob')">Cancel</button><button class="btn primary" onclick="submitBlendJob()">▶ Start Job</button></div>
+    <div class="modal-title">Add Cost Item</div>
+    <div class="fr">
+      <div class="fg"><label class="fl">Category</label><select class="fi" id="ac-cat"><option>Equipment</option><option>Materials</option><option>Transport</option><option>Labour</option><option>Chemicals</option></select></div>
+      <div class="fg"><label class="fl">Description</label><input class="fi" id="ac-desc" placeholder="e.g. Filter Unit rental"></div>
+    </div>
+    <div class="fr">
+      <div class="fg"><label class="fl">Quantity</label><input class="fi" type="number" id="ac-qty" value="1"></div>
+      <div class="fg"><label class="fl">Unit</label><input class="fi" id="ac-unit" value="each"></div>
+    </div>
+    <div class="fg"><label class="fl">Unit Cost ($)</label><input class="fi" type="number" id="ac-ucost" placeholder="0.00" step="0.01"></div>
+    <input type="hidden" id="ac-jobid">
+    <div class="modal-actions"><button class="btn" onclick="closeModal('addcost')">Cancel</button><button class="btn primary" onclick="submitAddCost()">Add Cost</button></div>
   </div>
 </div>
 
-<div class="overlay" id="overlay-addtank" onclick="maybeCloseModal(event,'addtank')">
+<!-- New Asset Modal -->
+<div class="overlay" id="overlay-newasset" onclick="maybeCloseModal(event,'newasset')">
   <div class="modal" onclick="event.stopPropagation()">
-    <div class="modal-title">Register New Tank</div>
-    <div class="fr"><div class="fg"><label class="fl">Location</label><select class="fi" id="at-loc"><option value="AQ">AQ — Aquifer Point</option><option value="PQ">PQ — Permian Quarter</option><option value="MQ">MQ — Midland Quay</option></select></div><div class="fg"><label class="fl">Tank ID</label><input class="fi" id="at-id" placeholder="e.g. AQ-T21"></div></div>
-    <div class="fr"><div class="fg"><label class="fl">Capacity (bbl)</label><input class="fi" type="number" id="at-cap" placeholder="2000"></div><div class="fg"><label class="fl">Type</label><select class="fi" id="at-type"><option value="storage">Storage</option><option value="mixing">Mixing / Blend</option></select></div></div>
-    <div class="fr"><div class="fg"><label class="fl">Product</label><input class="fi" id="at-product" placeholder="e.g. CaCl₂"></div><div class="fg"><label class="fl">Grade</label><input class="fi" id="at-grade" placeholder="e.g. 11.6 ppg"></div></div>
-    <div class="fr"><div class="fg"><label class="fl">Current Volume (bbl)</label><input class="fi" type="number" id="at-vol" placeholder="0"></div><div class="fg"><label class="fl">Warn Threshold %</label><input class="fi" type="number" id="at-warn" placeholder="20"></div></div>
-    <div class="modal-actions"><button class="btn" onclick="closeModal('addtank')">Cancel</button><button class="btn primary" onclick="submitAddTank()">Add Tank</button></div>
+    <div class="modal-title">Register New Asset</div>
+    <div class="fr">
+      <div class="fg"><label class="fl">Asset Number</label><input class="fi" id="na-number" placeholder="e.g. AST-OWF-003"></div>
+      <div class="fg"><label class="fl">Category</label><select class="fi" id="na-cat"><option>Filtration</option><option>Wellbore Cleanup</option><option>Pumps</option><option>Containers</option><option>Chemical Equipment</option><option>Instrumentation</option><option>HSE Equipment</option></select></div>
+    </div>
+    <div class="fg"><label class="fl">Name</label><input class="fi" id="na-name" placeholder="e.g. Oily Water Filter Unit C"></div>
+    <div class="fg"><label class="fl">Description</label><input class="fi" id="na-desc" placeholder="e.g. 500 bbl/hr filtration skid"></div>
+    <div class="fr">
+      <div class="fg"><label class="fl">Serial Number</label><input class="fi" id="na-serial"></div>
+      <div class="fg"><label class="fl">Location</label><input class="fi" id="na-loc" value="Warehouse"></div>
+    </div>
+    <div class="modal-actions"><button class="btn" onclick="closeModal('newasset')">Cancel</button><button class="btn primary" onclick="submitNewAsset()">Register Asset</button></div>
   </div>
 </div>
 
+<!-- Delivery Ticket Modal -->
+<div class="overlay" id="overlay-deliveryticket" onclick="maybeCloseModal(event,'deliveryticket')">
+  <div class="modal wide" onclick="event.stopPropagation()">
+    <div class="modal-title">Generate Delivery Ticket</div>
+    <div class="fr">
+      <div class="fg"><label class="fl">Driver Name</label><input class="fi" id="dt-driver" placeholder="e.g. James Wilson"></div>
+      <div class="fg"><label class="fl">Vehicle Registration</label><input class="fi" id="dt-vehicle" placeholder="e.g. TX-4521-AB"></div>
+    </div>
+    <div class="fr">
+      <div class="fg"><label class="fl">Delivery Date</label><input class="fi" type="date" id="dt-date"></div>
+      <div class="fg"><label class="fl">Delivery Address</label><input class="fi" id="dt-address"></div>
+    </div>
+    <input type="hidden" id="dt-jobid">
+    <div class="modal-actions"><button class="btn" onclick="closeModal('deliveryticket')">Cancel</button><button class="btn primary" onclick="submitDeliveryTicket()">Generate Ticket</button></div>
+  </div>
+</div>
+
+<!-- Tank Detail Modal -->
 <div class="overlay" id="overlay-tankdetail" onclick="maybeCloseModal(event,'tankdetail')">
   <div class="modal" onclick="event.stopPropagation()" style="width:540px">
     <div id="tankDetailInner"></div>
-    <div class="modal-actions"><button class="btn" onclick="closeModal('tankdetail')">Close</button><button class="btn" onclick="openLogMeasurement()">Log Measurement</button><button class="btn primary" onclick="closeModal('tankdetail');openModal('neworder')">Create Order</button></div>
-  </div>
-</div>
-
-<div class="overlay" id="overlay-addproduct" onclick="maybeCloseModal(event,'addproduct')">
-  <div class="modal" onclick="event.stopPropagation()">
-    <div class="modal-title">Add Portal Product</div>
-    <div class="fr"><div class="fg"><label class="fl">Product Name</label><input class="fi" id="ap-name" placeholder="e.g. CaCl₂ Brine"></div><div class="fg"><label class="fl">Density (ppg)</label><input class="fi" type="number" id="ap-density" placeholder="11.6" step="0.1"></div></div>
-    <div class="fr"><div class="fg"><label class="fl">Price / bbl ($)</label><input class="fi" type="number" id="ap-price" placeholder="58"></div><div class="fg"><label class="fl">Available Volume (bbl)</label><input class="fi" type="number" id="ap-avail" placeholder="1820"></div></div>
-    <div class="fg"><label class="fl">Description</label><input class="fi" id="ap-desc" placeholder="Ideal for completion work, 10,000–15,000 ft depths…"></div>
-    <div class="modal-actions"><button class="btn" onclick="closeModal('addproduct')">Cancel</button><button class="btn primary" onclick="closeModal('addproduct');showToast('✓','Product added to portal catalog')">Add to Catalog</button></div>
-  </div>
-</div>
-
-<div class="overlay" id="overlay-logmeasurement" onclick="maybeCloseModal(event,'logmeasurement')">
-  <div class="modal" onclick="event.stopPropagation()" style="width:520px">
-    <div class="modal-title">Log Tank Measurement</div>
-    <div class="fg"><label class="fl">Tank ID</label><input class="fi" id="lm-tankid" readonly style="background:#f0f4f8;cursor:default"></div>
-    <div class="fr"><div class="fg"><label class="fl">Operator Name</label><input class="fi" id="lm-operator" placeholder="e.g. J. Torres"></div><div class="fg"><label class="fl">Brine Type</label><select class="fi" id="lm-brinetype"><option value="">— Select —</option><option>NaCl 9.0 ppg</option><option>CaCl₂ 11.2 ppg</option><option>CaCl₂ 11.6 ppg</option><option>CaBr₂ 14.2 ppg</option><option>ZnBr₂ 19.2 ppg</option><option>Fresh Water 8.33 ppg</option><option>Blend Buffer</option></select></div></div>
-    <div class="fr"><div class="fg"><label class="fl">Density (ppg)</label><input class="fi" id="lm-density" type="number" step="0.01" min="8" max="21" placeholder="e.g. 11.62"></div><div class="fg"><label class="fl">Volume (bbl)</label><input class="fi" id="lm-volume" type="number" min="0" placeholder="e.g. 1640"></div></div>
-    <div class="fr"><div class="fg"><label class="fl">Temperature (°F)</label><input class="fi" id="lm-temp" type="number" step="0.5" placeholder="e.g. 74"></div><div class="fg"><label class="fl">Date &amp; Time</label><input class="fi" id="lm-datetime" type="datetime-local"></div></div>
-    <div class="fg"><label class="fl">Notes (optional)</label><input class="fi" id="lm-notes" placeholder="e.g. Post-delivery grab sample taken"></div>
-    <div class="modal-actions"><button class="btn" onclick="closeModal('logmeasurement')">Cancel</button><button class="btn primary" onclick="submitLogMeasurement()">Save Measurement</button></div>
+    <div class="modal-actions"><button class="btn" onclick="closeModal('tankdetail')">Close</button></div>
   </div>
 </div>
 

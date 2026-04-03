@@ -1,7 +1,7 @@
 {
-  "name": "brineops",
-  "version": "1.0.0",
-  "description": "BrineOps — Powered by TETRA. Full-stack brine operations management platform.",
+  "name": "esg-operations",
+  "version": "2.0.0",
+  "description": "ESG Operations — Oil Services Operations Management Platform. Job lifecycle, document generation, cost tracking, asset management.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -16,6 +16,9 @@
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "express-session": "^1.18.0",
+    "nodemailer": "^6.9.13",
+    "pdfkit": "^0.15.0",
+    "uuid": "^9.0.1",
     "ws": "^8.17.0"
   }
 }

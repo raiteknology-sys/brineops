@@ -21,17 +21,12 @@ app.use(cors({ origin: true, credentials: true }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
-
-// Session store in SQLite so sessions survive restarts
 app.use(session({
   store: new SQLiteStore({ db: 'sessions.db', dir: __dirname }),
   secret: process.env.SESSION_SECRET || 'brineops-secret',
-  resave: false,
-  saveUninitialized: false,
-  cookie: { maxAge: 8 * 60 * 60 * 1000 } // 8 hours
+  resave: false, saveUninitialized: false,
+  cookie: { maxAge: 8 * 60 * 60 * 1000 }
 }));
-
-// Static files
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ═══════════════════════════════════════════════
@@ -50,89 +45,84 @@ app.use('/api/tanks',     requireAuth, require('./routes/tanks'));
 app.use('/api/orders',    requireAuth, require('./routes/orders'));
 app.use('/api/alerts',    requireAuth, require('./routes/alerts'));
 app.use('/api/blend',     requireAuth, require('./routes/blend'));
-app.use('/api/portal',    require('./routes/portal')); // public
+app.use('/api/portal',    require('./routes/portal'));
 app.use('/api/analytics', requireAuth, require('./routes/analytics'));
 
-// SPA fallback
-app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+// ═══ NEW: Operations Management Routes ═══
+app.use('/api/jobs',      requireAuth, require('./routes/jobs'));
+app.use('/api/documents', requireAuth, require('./routes/documents'));
+app.use('/api/costs',     requireAuth, require('./routes/costs'));
+app.use('/api/assets',    requireAuth, require('./routes/assets'));
+app.use('/api/email',     requireAuth, require('./routes/email'));
+
+// Clients endpoint (simple)
+app.get('/api/clients', requireAuth, (req, res) => res.json(stmts.getAllClients.all()));
+app.get('/api/clients/:id', requireAuth, (req, res) => {
+  const c = stmts.getClient.get(req.params.id);
+  if (!c) return res.status(404).json({ error: 'Client not found' });
+  res.json(c);
+});
+app.post('/api/clients', requireAuth, (req, res) => {
+  const { name, contact_person, email, phone, address, field_location, payment_terms, notes } = req.body;
+  if (!name) return res.status(400).json({ error: 'Name required' });
+  const acctNum = `CLI-${String(stmts.getAllClients.all().length + 1).padStart(3, '0')}`;
+  stmts.insertClient.run({ name, contact_person: contact_person||'', email: email||'', phone: phone||'', address: address||'', field_location: field_location||'', account_number: acctNum, payment_terms: payment_terms||'Net 30', notes: notes||'' });
+  res.status(201).json(stmts.getAllClients.all().find(c => c.account_number === acctNum));
 });
 
+// SPA fallback
+app.get('*', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+
 // ═══════════════════════════════════════════════
-// WEBSOCKET SERVER — real-time tank + alert updates
+// WEBSOCKET
 // ═══════════════════════════════════════════════
 const wss = new WebSocketServer({ server, path: '/ws' });
 const wsClients = new Set();
-
-wss.on('connection', (ws, req) => {
+wss.on('connection', (ws) => {
   wsClients.add(ws);
-  console.log(`[WS] Client connected (${wsClients.size} total)`);
-
-  // Send current state on connect
   ws.send(JSON.stringify({ type: 'init', tanks: stmts.getAllTanks.all(), alerts: stmts.getActiveAlerts.all() }));
-
   ws.on('close', () => wsClients.delete(ws));
   ws.on('error', () => wsClients.delete(ws));
 });
-
 function broadcast(msg) {
   const data = JSON.stringify(msg);
-  wsClients.forEach(client => {
-    if (client.readyState === 1) client.send(data);
-  });
+  wsClients.forEach(c => { if (c.readyState === 1) c.send(data); });
 }
-
-// Expose broadcast for routes to use
 app.locals.broadcast = broadcast;
 
 // ═══════════════════════════════════════════════
-// LIVE SIMULATION — subtle tank drift every 30s
-// (mimics IoT sensor updates in production)
+// LIVE SIMULATION
 // ═══════════════════════════════════════════════
 setInterval(() => {
   const tanks = stmts.getAllTanks.all();
-  // Pick 1–3 random storage tanks and drift their volume slightly
   const storageTanks = tanks.filter(t => t.type === 'storage');
-  const picks = storageTanks.sort(() => Math.random() - 0.5).slice(0, 2);
-  picks.forEach(t => {
-    const drift = Math.floor(Math.random() * 40 - 10); // -10 to +30 bbl
+  storageTanks.sort(() => Math.random() - 0.5).slice(0, 2).forEach(t => {
+    const drift = Math.floor(Math.random() * 40 - 10);
     const newVol = Math.max(0, Math.min(t.cap, t.vol + drift));
     stmts.updateTankVol.run(newVol, t.temp + (Math.random() * 0.4 - 0.2), t.id);
   });
-
-  // Auto-generate alerts for tanks below threshold
   const updatedTanks = stmts.getAllTanks.all();
   updatedTanks.forEach(t => {
     if (t.type !== 'storage') return;
     const pct = (t.vol / t.cap) * 100;
     const activeAlerts = stmts.getActiveAlerts.all().map(a => a.tank_id);
     if (pct <= t.crit_thresh && !activeAlerts.includes(t.id)) {
-      const alert = { type: 'crit', icon: '🔴', title: `${t.id} ${t.product} ${t.grade} — CRITICAL`, detail: `Level at ${Math.round(pct)}% (${t.vol} bbl / ${t.cap} bbl). Below ${t.crit_thresh}% critical threshold.`, tank_id: t.id, loc: t.loc };
-      stmts.insertAlert.run(alert);
+      stmts.insertAlert.run({ type:'crit', icon:'🔴', title:`${t.id} ${t.product} ${t.grade} — CRITICAL`, detail:`Level at ${Math.round(pct)}% (${t.vol} bbl / ${t.cap} bbl).`, tank_id:t.id, loc:t.loc });
     }
   });
-
-  // Advance blend job progress
   const jobs = stmts.getBlendJobs.all().filter(j => j.status === 'running');
   jobs.forEach(j => {
     const newProgress = Math.min(100, j.progress + Math.floor(Math.random() * 3));
-    const status = newProgress >= 100 ? 'done' : 'running';
-    stmts.updateBlendJob.run({ status, progress: newProgress, id: j.id });
+    stmts.updateBlendJob.run({ status: newProgress >= 100 ? 'done' : 'running', progress: newProgress, id: j.id });
   });
-
-  // Broadcast updated state
   broadcast({ type: 'tick', tanks: stmts.getAllTanks.all(), alerts: stmts.getActiveAlerts.all(), blendJobs: stmts.getBlendJobs.all() });
 }, 30_000);
 
-// Error handler
-app.use((err, req, res, _next) => {
-  console.error('[ERROR]', err);
-  res.status(500).json({ error: err.message || 'Internal Server Error' });
-});
+app.use((err, req, res, _next) => { console.error('[ERROR]', err); res.status(500).json({ error: err.message }); });
 
 server.listen(PORT, () => {
   console.log(`\n  ╔══════════════════════════════════════╗`);
-  console.log(`  ║  BrineOps — Powered by TETRA         ║`);
+  console.log(`  ║  ESG Operations Management           ║`);
   console.log(`  ║  http://localhost:${PORT}                 ║`);
   console.log(`  ║  Admin: admin@brineops.com            ║`);
   console.log(`  ║  Pass:  brineops2024                  ║`);

@@ -1,903 +1,492 @@
 'use strict';
 // ═══════════════════════════════════════════════
-// BrineOps — Powered by TETRA · Frontend JS
-// All data fetched from REST API. Real-time via WebSocket.
+// ESG Operations — Frontend JS
 // ═══════════════════════════════════════════════
 
-let ALL_TANKS   = [];
-let ALL_ORDERS  = [];
-let ALL_ALERTS  = [];
-let ALL_BLEND_JOBS = [];
-let ALL_PRODUCTS = [];
-let currentUser = null;
-let tankFilters = { AQ: 'all', PQ: 'all', MQ: 'all' };
-let _logTankId  = null;
-let toastTimer;
-let ws;
+let ALL_TANKS=[], ALL_ORDERS=[], ALL_ALERTS=[], ALL_BLEND_JOBS=[], ALL_PRODUCTS=[];
+let ALL_JOBS=[], ALL_ASSETS=[], ALL_CLIENTS=[];
+let currentUser=null, currentJobDetail=null, jobViewMode='grid';
+let ws, toastTimer;
 
-// ═══════════════════════════════════════════════
-// API HELPERS
-// ═══════════════════════════════════════════════
-async function api(path, opts = {}) {
-  const res = await fetch(path, { credentials: 'include', headers: { 'Content-Type': 'application/json' }, ...opts });
-  if (res.status === 401) { showLogin(); return null; }
-  if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || res.statusText); }
+// ═══ API ═══
+async function api(path, opts={}) {
+  const res = await fetch(path, { credentials:'include', headers:{'Content-Type':'application/json'}, ...opts });
+  if (res.status===401) { showLogin(); return null; }
+  if (!res.ok) { const e = await res.json().catch(()=>({})); throw new Error(e.error||res.statusText); }
   return res.json();
 }
 
-// ═══════════════════════════════════════════════
-// AUTH
-// ═══════════════════════════════════════════════
+// ═══ AUTH ═══
 async function checkAuth() {
   const user = await api('/api/auth/me');
-  if (user) { currentUser = user; hideLogin(); await loadAll(); connectWS(); }
-  else { showLogin(); }
+  if (user) { currentUser=user; hideLogin(); await loadAll(); connectWS(); }
+  else showLogin();
 }
-
 function showLogin() { document.getElementById('loginOverlay').classList.remove('hidden'); }
 function hideLogin() {
   document.getElementById('loginOverlay').classList.add('hidden');
-  if (currentUser) {
-    document.getElementById('userPill').textContent = `👤 ${currentUser.name}`;
-  }
+  if (currentUser) document.getElementById('userPill').textContent = `👤 ${currentUser.name}`;
 }
-
 async function doLogin() {
-  const email    = document.getElementById('li-email').value.trim();
-  const password = document.getElementById('li-pass').value;
-  const errEl    = document.getElementById('li-err');
-  const btn      = document.getElementById('li-btn');
-  errEl.style.display = 'none';
-  btn.textContent = 'Signing in…';
-  btn.disabled = true;
-  try {
-    const user = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
-    if (user) { currentUser = user; hideLogin(); await loadAll(); connectWS(); }
-  } catch (e) {
-    errEl.textContent = e.message || 'Invalid credentials';
-    errEl.style.display = 'block';
-  }
-  btn.textContent = 'Sign In →';
-  btn.disabled = false;
+  const email=document.getElementById('li-email').value.trim(), password=document.getElementById('li-pass').value;
+  const errEl=document.getElementById('li-err'), btn=document.getElementById('li-btn');
+  errEl.style.display='none'; btn.textContent='Signing in…'; btn.disabled=true;
+  try { const user=await api('/api/auth/login',{method:'POST',body:JSON.stringify({email,password})}); if(user){currentUser=user;hideLogin();await loadAll();connectWS();} }
+  catch(e) { errEl.textContent=e.message; errEl.style.display='block'; }
+  btn.textContent='Sign In →'; btn.disabled=false;
 }
+async function doLogout() { await api('/api/auth/logout',{method:'POST'}); currentUser=null; if(ws)ws.close(); showLogin(); }
+document.getElementById('li-pass').addEventListener('keydown', e=>{ if(e.key==='Enter') doLogin(); });
 
-async function doLogout() {
-  await api('/api/auth/logout', { method: 'POST' });
-  currentUser = null;
-  if (ws) ws.close();
-  showLogin();
-}
-
-document.getElementById('li-pass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
-
-// ═══════════════════════════════════════════════
-// WEBSOCKET — real-time updates
-// ═══════════════════════════════════════════════
+// ═══ WEBSOCKET ═══
 function connectWS() {
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const proto = location.protocol==='https:'?'wss':'ws';
   ws = new WebSocket(`${proto}://${location.host}/ws`);
-  ws.onopen  = () => console.log('[WS] Connected');
-  ws.onclose = () => setTimeout(connectWS, 5000); // auto-reconnect
-  ws.onerror = () => {};
+  ws.onclose = ()=> setTimeout(connectWS, 5000);
+  ws.onerror = ()=>{};
   ws.onmessage = e => {
     const msg = JSON.parse(e.data);
-    if (msg.type === 'init' || msg.type === 'tick') {
-      ALL_TANKS = msg.tanks || ALL_TANKS;
-      ALL_ALERTS = msg.alerts || ALL_ALERTS;
-      if (msg.blendJobs) ALL_BLEND_JOBS = msg.blendJobs;
-      refreshLiveData();
-    } else if (msg.type === 'tankUpdate') {
-      const idx = ALL_TANKS.findIndex(t => t.id === msg.tank.id);
-      if (idx >= 0) ALL_TANKS[idx] = msg.tank; else ALL_TANKS.push(msg.tank);
-      refreshLiveData();
-    } else if (msg.type === 'orderCreated' || msg.type === 'orderUpdated') {
-      loadOrders();
-    } else if (msg.type === 'alertCreated' || msg.type === 'alertResolved' || msg.type === 'alertAcknowledged') {
-      loadAlerts();
+    if (msg.type==='init'||msg.type==='tick') {
+      ALL_TANKS=msg.tanks||ALL_TANKS; ALL_ALERTS=msg.alerts||ALL_ALERTS;
+      if(msg.blendJobs) ALL_BLEND_JOBS=msg.blendJobs;
+      refreshLive();
     }
   };
 }
 
-// ═══════════════════════════════════════════════
-// DATA LOADING
-// ═══════════════════════════════════════════════
+// ═══ DATA LOADING ═══
 async function loadAll() {
-  await Promise.all([loadTanks(), loadOrders(), loadAlerts(), loadBlendJobs(), loadProducts()]);
+  await Promise.all([loadTanks(),loadOrders(),loadAlerts(),loadBlendJobs(),loadProducts(),loadJobs(),loadAssets(),loadClients()]);
   renderAll();
 }
+async function loadTanks() { const d=await api('/api/tanks'); if(d) ALL_TANKS=d; }
+async function loadOrders() { const d=await api('/api/orders'); if(d) ALL_ORDERS=d; }
+async function loadAlerts() { const d=await api('/api/alerts?all=1'); if(d) ALL_ALERTS=d; }
+async function loadBlendJobs() { const d=await api('/api/blend/jobs'); if(d) ALL_BLEND_JOBS=d; }
+async function loadProducts() { const d=await api('/api/portal/products'); if(d) ALL_PRODUCTS=d; }
+async function loadJobs() { const d=await api('/api/jobs'); if(d) ALL_JOBS=d; }
+async function loadAssets() { const d=await api('/api/assets'); if(d) ALL_ASSETS=d; }
+async function loadClients() { const d=await api('/api/clients'); if(d) ALL_CLIENTS=d; }
 
-async function loadTanks()     { const d = await api('/api/tanks');      if (d) ALL_TANKS = d; }
-async function loadOrders()    { const d = await api('/api/orders');     if (d) ALL_ORDERS = d; }
-async function loadAlerts()    { const d = await api('/api/alerts?all=1'); if (d) ALL_ALERTS = d; }
-async function loadBlendJobs() { const d = await api('/api/blend/jobs'); if (d) ALL_BLEND_JOBS = d; }
-async function loadProducts()  { const d = await api('/api/portal/products'); if (d) ALL_PRODUCTS = d; }
+// ═══ RENDER ═══
+function renderAll() { updateBadges(); renderDashboard(); renderJobsHub(); renderAssets(); renderTankFarm(); renderAlerts(); renderBlendJobs(); renderOrders(); renderProductCatalogs(); renderAnalytics(); }
+function refreshLive() { updateBadges(); const p=document.querySelector('.page.active'); if(!p) return; const id=p.id.replace('page-','');
+  if(id==='dashboard') renderDashboard(); else if(id==='tanks') renderTankFarm(); else if(id==='alerts') renderAlerts(); }
 
-// ═══════════════════════════════════════════════
-// RENDER ALL
-// ═══════════════════════════════════════════════
-function renderAll() {
-  updateBadges();
-  renderDashboard();
-  renderTankFarm();
-  renderAlerts();
-  renderBlendJobs();
-  renderOrders();
-  renderProductCatalogs();
-  renderThresholds();
-  renderClients();
-  renderAnalytics();
+// ═══ NAVIGATION ═══
+function showPage(name, topTab, sbItem, loc) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  const page = document.getElementById('page-'+name);
+  if(page) page.classList.add('active');
+  document.querySelectorAll('.top-tab').forEach(t=>t.classList.remove('active'));
+  if(topTab) topTab.classList.add('active');
+  else { const tt=document.getElementById('ttab-'+name); if(tt) tt.classList.add('active'); }
+  document.querySelectorAll('.sb-item').forEach(s=>s.classList.remove('active'));
+  if(sbItem) sbItem.classList.add('active');
+  else { const sb=document.getElementById('sb-'+name); if(sb) sb.classList.add('active'); }
+  if(name==='tanks' && loc) switchLocTab(loc);
+  if(name==='jobs') renderJobsHub();
+  if(name==='assets') renderAssets();
+  if(name==='analytics') renderAnalytics();
 }
 
-function refreshLiveData() {
-  updateBadges();
-  // Only re-render currently visible page to avoid flicker
-  const activePage = document.querySelector('.page.active');
-  if (!activePage) return;
-  const id = activePage.id.replace('page-', '');
-  if (id === 'dashboard') renderDashboard();
-  else if (id === 'tanks') renderTankFarm();
-  else if (id === 'alerts') renderAlerts();
-  else if (id === 'blend') renderBlendJobs();
-}
-
-// ═══════════════════════════════════════════════
-// BADGES & TICKER
-// ═══════════════════════════════════════════════
+// ═══ BADGES ═══
 function updateBadges() {
-  const active = ALL_ALERTS.filter(a => !a.resolved);
-  const crits  = active.filter(a => a.type === 'crit').length;
-  const warns  = active.filter(a => a.type === 'warn').length;
-  const openOrders = ALL_ORDERS.filter(o => o.status !== 'delivered').length;
-  const running = ALL_BLEND_JOBS.filter(j => j.status === 'running').length;
-  const totalRev = ALL_ORDERS.reduce((s, o) => s + (o.val || 0), 0);
-
-  setEl('cnt-alerts', crits + warns || '0');
-  setEl('cnt-orders', openOrders || '0');
-  setEl('cnt-alertbadge', active.length || '0');
-  setEl('sb-alert-badge', `${active.length} alerts`);
-  setEl('sb-orders-badge', `${openOrders} open`);
-  setEl('sb-alerts-badge2', active.length);
-  setEl('tickerRev', `MTD $${fmt(totalRev)}`);
-  setEl('sideRevenue', `$${fmt(totalRev)}`);
-  setEl('sideRevSub', `${openOrders} open orders`);
-  setEl('tk-blends', `${running} running`);
-  setEl('tk-crits', `${crits} critical`);
-  setEl('tk-orders', `${openOrders} awaiting`);
+  const active = ALL_ALERTS.filter(a=>!a.resolved);
+  const openOrders = ALL_ORDERS.filter(o=>o.status!=='delivered').length;
+  const activeJobs = ALL_JOBS.filter(j=>!['closed','delivered','returned'].includes(j.status)).length;
+  const deployedAssets = ALL_ASSETS.filter(a=>a.status==='deployed').length;
+  const totalRev = ALL_ORDERS.reduce((s,o)=>s+(o.val||0),0);
+  setEl('cnt-alerts', active.length||'0'); setEl('cnt-orders', openOrders||'0');
+  setEl('cnt-jobs', activeJobs||'0'); setEl('tickerRev', `MTD $${fmt(totalRev)}`);
+  setEl('sb-alert-badge', `${active.length}`); setEl('sb-orders-badge', `${openOrders} open`);
+  setEl('sb-jobs-badge', `${activeJobs} active`); setEl('sb-alerts-badge2', active.length);
+  setEl('sideJobCount', activeJobs); setEl('sideJobSub', `$${fmt(ALL_JOBS.reduce((s,j)=>s+(j.cost_estimate_total||0),0))} pipeline`);
+  setEl('tk-jobs', `${activeJobs} active`); setEl('tk-assets', `${deployedAssets} deployed`);
+  setEl('tk-crits', `${active.filter(a=>a.type==='crit').length}`); setEl('tk-orders', `${openOrders} pending`);
 }
 
-// ═══════════════════════════════════════════════
-// DASHBOARD
-// ═══════════════════════════════════════════════
+// ═══ DASHBOARD ═══
 function renderDashboard() {
-  const orders   = ALL_ORDERS;
-  const totalRev = orders.reduce((s, o) => s + (o.val || 0), 0);
-  const openOrd  = orders.filter(o => o.status !== 'delivered');
-  const pipeline = openOrd.reduce((s, o) => s + (o.val || 0), 0);
-  const delivered = orders.filter(o => o.status === 'delivered');
-  const totalBbls = delivered.reduce((s, o) => s + (o.vol || 0), 0);
-  const totalVol  = ALL_TANKS.filter(t => t.type === 'storage').reduce((s, t) => s + t.vol, 0);
+  const activeJobs = ALL_JOBS.filter(j=>!['closed','delivered','returned'].includes(j.status));
+  const totalVal = ALL_JOBS.reduce((s,j)=>s+(j.cost_estimate_total||0),0);
+  const deployed = ALL_ASSETS.filter(a=>a.status==='deployed').length;
+  const openOrd = ALL_ORDERS.filter(o=>o.status!=='delivered');
+  const pipeline = openOrd.reduce((s,o)=>s+(o.val||0),0);
 
-  setEl('dash-revenue', `$${fmt(totalRev)}`);
-  setEl('dash-bbls', `${totalBbls.toLocaleString()}<span class="ku">bbl</span>`);
-  setEl('dash-deliveries', `${delivered.length} deliveries completed`);
-  setEl('dash-inventory', `${(totalVol / 1000).toFixed(1)}<span class="ku">K bbl</span>`);
-  setEl('dash-openorders', openOrd.length);
-  setEl('dash-pipeline', `$${fmt(pipeline)} pipeline value`);
+  setEl('dash-jobs', activeJobs.length); setEl('dash-jobvalue', `$${fmt(totalVal)}`);
+  setEl('dash-deployed', deployed); setEl('dash-assetsSub', `${ALL_ASSETS.length} total assets`);
+  setEl('dash-openorders', openOrd.length); setEl('dash-pipeline', `$${fmt(pipeline)} pipeline`);
 
-  const crits = ALL_TANKS.filter(t => t.type === 'storage' && pct(t) <= t.crit_thresh).length;
-  const warns = ALL_TANKS.filter(t => t.type === 'storage' && pct(t) > t.crit_thresh && pct(t) <= t.warn_thresh).length;
-  setEl('dash-crit-badge', `${crits} critical`);
-  setEl('dash-warn-badge', `${warns} low`);
+  // Job cards
+  const grid = document.getElementById('dashJobGrid');
+  if(grid) grid.innerHTML = ALL_JOBS.slice(0,6).map(makeJobCard).join('') || '<div class="text-xs text-muted">No jobs yet</div>';
 
-  // Location summary strip
-  const strip = document.getElementById('dashLocSummary');
-  if (strip) strip.innerHTML = ['AQ', 'PQ', 'MQ'].map(loc => {
-    const locFull = { AQ: 'Aquifer Point', PQ: 'Permian Quarter', MQ: 'Midland Quay' }[loc];
-    const st = ALL_TANKS.filter(t => t.loc === loc && t.type === 'storage');
-    const vol = st.reduce((s, t) => s + t.vol, 0);
-    const lc = st.filter(t => pct(t) <= t.crit_thresh).length;
-    const lw = st.filter(t => pct(t) > t.crit_thresh && pct(t) <= t.warn_thresh).length;
-    const mx = ALL_TANKS.filter(t => t.loc === loc && t.type === 'mixing').length;
-    return `<div class="loc-sum-card ${loc.toLowerCase()}">
-      <div class="loc-label">${loc}</div><div class="loc-desc">${locFull}</div>
-      <div class="loc-sum-grid">
-        <div class="lsg-item"><div class="v">${vol.toLocaleString()}</div><div class="l">bbl total</div></div>
-        <div class="lsg-item"><div class="v" style="${lc > 0 ? 'color:var(--red)' : 'color:var(--green)'}">${lc}</div><div class="l">critical</div></div>
-        <div class="lsg-item"><div class="v" style="${lw > 0 ? 'color:var(--amber)' : 'color:var(--green)'}">${lw}</div><div class="l">low</div></div>
-      </div>
-      <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
-        ${lc > 0 ? `<span class="badge br">${lc} critical</span>` : ''}
-        ${lw > 0 ? `<span class="badge by">${lw} low</span>` : ''}
-        ${lc === 0 && lw === 0 ? '<span class="badge bg">All OK</span>' : ''}
-        <span class="badge bmix">${mx} mixing</span>
-      </div></div>`;
-  }).join('');
+  // Tanks
+  const tg = document.getElementById('dashTankGrid');
+  if(tg) tg.innerHTML = ALL_TANKS.filter(t=>t.type==='storage').slice(0,12).map(makeTankCard).join('');
 
-  // Tank mini-grid (first 16 storage)
-  const grid = document.getElementById('dashTankGrid');
-  if (grid) {
-    const show = ALL_TANKS.filter(t => t.type === 'storage').slice(0, 16);
-    grid.innerHTML = show.map(makeTankCard).join('');
-  }
+  // Alerts
+  const al = document.getElementById('dashAlerts');
+  if(al) { const act=ALL_ALERTS.filter(a=>!a.resolved).slice(0,4);
+    al.innerHTML = act.length ? act.map(a=>`<div style="display:flex;gap:8px;padding:8px 0;border-bottom:1px solid #e8eef5"><span style="font-size:12px">${a.icon}</span><div><div class="text-xs" style="color:#0d2240">${a.title}</div><div class="text-xs text-muted">${(a.detail||'').substring(0,60)}</div></div></div>`).join('') : '<div class="text-xs text-muted">✓ No active alerts</div>'; }
 
-  // Alert mini-feed
-  const alertsEl = document.getElementById('dashAlerts');
-  if (alertsEl) {
-    const active = ALL_ALERTS.filter(a => !a.resolved).slice(0, 4);
-    alertsEl.innerHTML = active.length ? active.map(a => `
-      <div style="display:flex;gap:8px;padding:8px 0;border-bottom:1px solid #e8eef5">
-        <span style="font-size:12px">${a.icon}</span>
-        <div>
-          <div class="text-xs" style="color:#0d2240">${a.title.replace(' — CRITICAL', '').replace(' — LOW', '')}</div>
-          <div class="text-xs text-muted">${(a.detail || '').substring(0, 70)}…</div>
-        </div>
-      </div>`).join('') : '<div class="text-xs text-muted" style="padding:8px 0">✓ No active alerts</div>';
-  }
-
-  // Recent orders table
-  const tbody = document.getElementById('dashOrdersBody');
-  if (tbody) tbody.innerHTML = ALL_ORDERS.slice(0, 5).map(o => orderRow(o, false)).join('');
+  // Asset summary
+  const as = document.getElementById('dashAssetSummary');
+  if(as) { const cats={}; ALL_ASSETS.forEach(a=>{ if(!cats[a.category]) cats[a.category]={total:0,deployed:0}; cats[a.category].total++; if(a.status==='deployed') cats[a.category].deployed++; });
+    as.innerHTML = Object.entries(cats).map(([c,d])=>`<div class="rr"><span class="rl">${c}</span><span class="rv">${d.deployed}/${d.total}</span></div>`).join(''); }
 }
 
-// ═══════════════════════════════════════════════
-// TANK FARM
-// ═══════════════════════════════════════════════
-function renderTankFarm() {
-  const storage = ALL_TANKS.filter(t => t.type === 'storage');
-  const crits = storage.filter(t => pct(t) <= t.crit_thresh).length;
-  const totalVol = storage.reduce((s, t) => s + t.vol, 0);
-  const totalCap = storage.reduce((s, t) => s + t.cap, 0);
-  setEl('tf-util', `${Math.round(totalVol / totalCap * 100 || 0)}<span class="ku">%</span>`);
-  setEl('tf-crits', crits);
-  renderLocGrids();
-  renderLocStats();
+// ═══ JOBS HUB ═══
+const JOB_STATUSES = ['request','cost_estimate','approved','loadout','warehouse','asset_assigned','pallet_manifest','delivery_ticket','in_transit','delivered','invoicing','returned','closed'];
+const STATUS_LABELS = {request:'Request',cost_estimate:'Cost Est.',approved:'Approved',loadout:'Loadout',warehouse:'Warehouse',asset_assigned:'Assets',pallet_manifest:'Manifest',delivery_ticket:'Delivery',in_transit:'In Transit',delivered:'Delivered',invoicing:'Invoicing',returned:'Returned',closed:'Closed'};
+const SVC_ICONS = {'Oily Water Filtration':'🔵','Brine Filtration':'🟢','Wellbore Cleanup':'🟣','Completion Fluids':'🟡','Salt Sales':'🟠'};
+
+function svcBadgeClass(svc) {
+  if(svc.includes('Filtration')) return 'svc-filtration';
+  if(svc.includes('Wellbore')) return 'svc-wellbore';
+  if(svc.includes('Completion')) return 'svc-completion';
+  return 'svc-salt';
 }
 
-function renderLocGrids() {
-  ['AQ', 'PQ', 'MQ'].forEach(loc => {
-    renderLocGrid(loc);
-    const mixing = ALL_TANKS.filter(t => t.loc === loc && t.type === 'mixing');
-    setEl('mixGrid-' + loc, mixing.map(makeTankCard).join(''));
-  });
-}
-
-function renderLocGrid(loc) {
-  const q = (document.getElementById('tankSearch-' + loc) || { value: '' }).value.toLowerCase();
-  const f = tankFilters[loc];
-  const storage = ALL_TANKS.filter(t => t.loc === loc && t.type === 'storage').filter(t => {
-    const st = tankStatus(t);
-    return (f === 'all' || st === f) && (!q || t.id.toLowerCase().includes(q) || t.product.toLowerCase().includes(q));
-  });
-  setEl('tankGrid-' + loc, storage.map(makeTankCard).join(''));
-}
-
-function renderLocStats() {
-  ['AQ', 'PQ', 'MQ'].forEach(loc => {
-    const storage = ALL_TANKS.filter(t => t.loc === loc && t.type === 'storage');
-    const vol = storage.reduce((s, t) => s + t.vol, 0);
-    const cap = storage.reduce((s, t) => s + t.cap, 0);
-    const lc = storage.filter(t => pct(t) <= t.crit_thresh).length;
-    const lw = storage.filter(t => pct(t) > t.crit_thresh && pct(t) <= t.warn_thresh).length;
-    setEl('loc-stats-' + loc, `
-      <div class="loc-stat"><div class="v">${vol.toLocaleString()}</div><div class="l">bbl stored</div></div>
-      <div class="loc-stat"><div class="v">${Math.round(vol / cap * 100 || 0)}%</div><div class="l">utilization</div></div>
-      <div class="loc-stat"><div class="v" style="${lc > 0 ? 'color:var(--red)' : 'color:var(--green)'}">${lc}</div><div class="l">critical</div></div>
-      <div class="loc-stat"><div class="v" style="${lw > 0 ? 'color:var(--amber)' : 'color:var(--green)'}">${lw}</div><div class="l">low</div></div>`);
-  });
-}
-
-function setTankFilter(f, el, loc) {
-  tankFilters[loc] = f;
-  el.closest('.ch').querySelectorAll('.tc-filter').forEach(x => x.classList.remove('active'));
-  el.classList.add('active');
-  renderLocGrid(loc);
-}
-function filterTanks(loc) { renderLocGrid(loc); }
-
-let activeLoc = 'AQ';
-function switchLocTab(loc) {
-  activeLoc = loc;
-  ['AQ', 'PQ', 'MQ'].forEach(l => {
-    document.getElementById('loc-panel-' + l).style.display = l === loc ? 'block' : 'none';
-    const tab = document.getElementById('ltab-' + l);
-    tab.className = 'loc-tab';
-    if (l === loc) tab.classList.add('active-' + l.toLowerCase());
-  });
-}
-
-// ═══════════════════════════════════════════════
-// TANK CARD RENDERING
-// ═══════════════════════════════════════════════
-function tankStatus(t) {
-  if (t.type === 'mixing') return 'mix';
-  const p = pct(t);
-  if (p <= t.crit_thresh) return 'crit';
-  if (p <= t.warn_thresh) return 'warn';
-  return 'ok';
-}
-function pct(t) { return t.cap > 0 ? (t.vol / t.cap) * 100 : 0; }
-function tankFillClass(st) { return { crit: 'fg-crit', warn: 'fg-warn', ok: 'fg-ok', mix: 'fg-mix' }[st] || 'fg-ok'; }
-function tankDotClass(st)  { return { crit: 's-crit', warn: 's-warn', ok: 's-ok', mix: 's-mix' }[st] || 's-ok'; }
-
-function makeTankCard(t) {
-  const p = Math.round(pct(t));
-  const st = tankStatus(t);
-  const isMix = t.type === 'mixing';
-  return `<div class="tcard ${isMix ? 'mix-tank' : st}" onclick="openTankDetail('${t.id}')">
-    <div class="tstatus ${tankDotClass(st)}"></div>
-    <div class="tid">${t.id}</div>
-    <div class="tproduct">${t.product} ${t.grade}</div>
-    <div class="tgauge"><div class="tgauge-fill ${tankFillClass(st)}" style="width:${Math.min(100,p)}%"></div></div>
-    <div class="tpct">${p}%</div>
-    <div class="tvol">${t.vol.toLocaleString()} / ${t.cap.toLocaleString()} bbl</div>
-    ${isMix ? '<div style="font-family:var(--M);font-size:8px;color:#8b2fc9;margin-top:3px;letter-spacing:.5px">MIXING</div>' : ''}
+function makeJobCard(j) {
+  return `<div class="job-card priority-${j.priority}" onclick="openJobDetail(${j.id})">
+    <div class="jc-number">${j.job_number}</div>
+    <div class="jc-client">${j.client_name}</div>
+    <div class="jc-service"><span class="svc-badge ${svcBadgeClass(j.service_type)}">${j.service_type}</span></div>
+    <div class="jc-meta"><span>📍 <span class="m-val">${j.field_location||'—'}</span></span><span>🏗 <span class="m-val">${j.well_name||'—'}</span></span></div>
+    <div class="jc-footer"><span class="badge ${statusBadgeCls(j.status)}">${STATUS_LABELS[j.status]||j.status}</span>
+    <span class="mono text-xs" style="color:var(--citron)">${j.cost_estimate_total ? '$'+fmt(j.cost_estimate_total) : '—'}</span></div>
   </div>`;
 }
 
-function openTankDetail(id) {
-  const t = ALL_TANKS.find(x => x.id === id);
-  if (!t) return;
-  const p = Math.round(pct(t));
-  const st = tankStatus(t);
-  const isMix = t.type === 'mixing';
-  const stBadge = isMix ? '<span class="badge bmix">Mixing Tank</span>' : { ok: '<span class="badge bg">OK</span>', warn: '<span class="badge by">Low</span>', crit: '<span class="badge br">Critical</span>' }[st] || '';
-  const fillCls = isMix ? 'fg-mix' : tankFillClass(st);
-  const locColor = { AQ: 'var(--aq)', PQ: 'var(--pq)', MQ: 'var(--mq)' }[t.loc] || 'var(--citron)';
-  const locFull  = { AQ: 'Aquifer Point', PQ: 'Permian Quarter', MQ: 'Midland Quay' }[t.loc] || '';
-  const estVal   = t.vol * (parseFloat(t.grade) || 10) * 4;
-  setEl('tankDetailInner', `
-    <div class="modal-title" style="color:${locColor}">${t.id} · ${t.loc}</div>
-    <div class="td-header">
-      <div><div class="td-id">${t.id}</div><div class="td-product">${t.product} · ${t.grade}</div><div style="margin-top:6px">${stBadge}</div></div>
-      <div class="td-gauge-wrap">
-        <div class="tgauge" style="height:8px"><div class="tgauge-fill ${fillCls}" style="width:${Math.min(100,p)}%"></div></div>
-        <div style="margin-top:6px;text-align:right"><div class="td-pct">${p}%</div><div class="td-vol">${t.vol.toLocaleString()} / ${t.cap.toLocaleString()} bbl</div></div>
-      </div>
-    </div>
-    <div class="specs-grid">
-      <div class="spec"><div class="spec-v">${t.grade}</div><div class="spec-l">Density</div></div>
-      <div class="spec"><div class="spec-v">${t.temp}°F</div><div class="spec-l">Temperature</div></div>
-      <div class="spec"><div class="spec-v">${t.last_test || '—'}</div><div class="spec-l">Last Test</div></div>
-      <div class="spec"><div class="spec-v">${(t.cap - t.vol).toLocaleString()}</div><div class="spec-l">Headroom bbl</div></div>
-      <div class="spec"><div class="spec-v">${t.warn_thresh}%</div><div class="spec-l">Warn Thresh</div></div>
-      <div class="spec"><div class="spec-v">${t.crit_thresh}%</div><div class="spec-l">Crit Thresh</div></div>
-    </div>
-    <div class="result-panel">
-      <div class="rr"><span class="rl">Est. market value</span><span class="rv g">$${estVal.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span></div>
-      <div class="rr"><span class="rl">Sellable volume</span><span class="rv mono">${t.vol.toLocaleString()} bbl</span></div>
-      <div class="rr"><span class="rl">Tank type</span><span class="rv">${isMix ? 'Mixing / Blend' : 'Storage'}</span></div>
-      <div class="rr"><span class="rl">Location</span><span class="rv" style="color:${locColor}">${t.loc} — ${locFull}</span></div>
-    </div>`);
-  openModal('tankdetail');
+function statusBadgeCls(s) { return {request:'bc',cost_estimate:'by',approved:'bg',loadout:'bb',warehouse:'bb',asset_assigned:'bb',pallet_manifest:'bb',delivery_ticket:'bb',in_transit:'by',delivered:'bg',invoicing:'by',returned:'bm',closed:'bm'}[s]||'bm'; }
+
+function setJobView(mode, el) {
+  jobViewMode=mode;
+  document.querySelectorAll('#jobViewTabs .view-tab').forEach(t=>t.classList.remove('active'));
+  if(el) el.classList.add('active');
+  renderJobsHub();
 }
 
-// ═══════════════════════════════════════════════
-// ALERTS
-// ═══════════════════════════════════════════════
-function renderAlerts() {
-  const active = ALL_ALERTS.filter(a => !a.resolved);
-  setEl('al-total', active.length);
-  setEl('al-crits', active.filter(a => a.type === 'crit').length);
-  setEl('al-warns', active.filter(a => a.type === 'warn').length);
+function renderJobsHub() {
+  const filter = (document.getElementById('jobFilter')||{value:'all'}).value;
+  let jobs = filter==='all' ? ALL_JOBS : ALL_JOBS.filter(j=>j.status===filter);
 
-  const feed = document.getElementById('alertFeed');
-  if (feed) feed.innerHTML = active.length ? active.map(a => `
-    <div class="alert-item ${a.type}" data-alert-id="${a.id}">
-      <div class="ai-icon">${a.icon}</div>
-      <div class="ai-body">
-        <div class="ai-title">${a.title}</div>
-        <div class="ai-detail">${a.detail || ''}</div>
-        <div class="ai-time">${timeAgo(a.created_at)}</div>
-        <div class="ai-actions">
-          <button class="btn sm" onclick="contactSupplier(${a.id})">Contact Supplier</button>
-          <button class="btn sm" onclick="ackAlert(${a.id},this)">Acknowledge</button>
-          <button class="btn sm danger" onclick="resolveAlert(${a.id},this)">Resolve</button>
+  // Stats
+  setEl('jh-total', ALL_JOBS.length);
+  setEl('jh-active', ALL_JOBS.filter(j=>!['closed','delivered','returned'].includes(j.status)).length);
+  setEl('jh-pending', ALL_JOBS.filter(j=>j.status==='cost_estimate'||j.status==='request').length);
+  setEl('jh-completed', ALL_JOBS.filter(j=>j.status==='closed'||j.status==='delivered').length);
+
+  const el = document.getElementById('jobsContent');
+  if(!el) return;
+
+  if (jobViewMode==='grid') {
+    el.innerHTML = `<div class="job-grid">${jobs.map(makeJobCard).join('')||'<div class="text-xs text-muted">No jobs found</div>'}</div>`;
+  } else if (jobViewMode==='kanban') {
+    const cols = ['request','cost_estimate','approved','warehouse','delivery_ticket','delivered','closed'];
+    el.innerHTML = `<div class="kanban">${cols.map(s=>{
+      const cjobs = jobs.filter(j=>j.status===s);
+      return `<div class="kanban-col"><div class="kanban-header"><div class="kanban-title">${STATUS_LABELS[s]}</div><div class="kanban-count">${cjobs.length}</div></div>
+        <div class="kanban-body">${cjobs.map(j=>`<div class="kanban-card ${j.priority}" onclick="openJobDetail(${j.id})">
+          <div class="kc-title">${j.client_name}</div>
+          <div class="kc-sub"><span>${j.job_number}</span><span>${j.service_type.split(' ')[0]}</span></div>
+        </div>`).join('')||'<div class="text-xs text-muted" style="text-align:center;padding:20px 0">No jobs</div>'}</div></div>`;
+    }).join('')}</div>`;
+  } else {
+    el.innerHTML = `<table><thead><tr><th>Job #</th><th>Client</th><th>Service</th><th>Well</th><th>Priority</th><th>Cost Est.</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>${jobs.map(j=>`<tr onclick="openJobDetail(${j.id})" style="cursor:pointer"><td class="gold">${j.job_number}</td><td><strong style="color:#0d2240">${j.client_name}</strong></td>
+        <td><span class="svc-badge ${svcBadgeClass(j.service_type)}">${j.service_type}</span></td><td>${j.well_name||'—'}</td>
+        <td><span class="badge ${j.priority==='urgent'?'br':j.priority==='high'?'by':'bb'}">${j.priority}</span></td>
+        <td class="green">${j.cost_estimate_total?'$'+fmt(j.cost_estimate_total):'—'}</td>
+        <td><span class="badge ${statusBadgeCls(j.status)}">${STATUS_LABELS[j.status]}</span></td>
+        <td><span class="ca">View →</span></td></tr>`).join('')||'<tr><td colspan="8" class="text-muted" style="text-align:center">No jobs</td></tr>'}</tbody></table>`;
+  }
+}
+
+// ═══ JOB DETAIL ═══
+async function openJobDetail(id) {
+  showPage('jobdetail');
+  const el = document.getElementById('jobDetailContent');
+  el.innerHTML = '<span class="spinner"></span> Loading job…';
+  const job = await api(`/api/jobs/${id}`);
+  if (!job) return;
+  currentJobDetail = job;
+  const si = JOB_STATUSES.indexOf(job.status);
+
+  el.innerHTML = `
+    <div class="jd-header">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div><div class="jd-jobnumber">${job.job_number}</div><div class="jd-client">${job.client_name}</div>
+        <div class="jd-service">${SVC_ICONS[job.service_type]||'📋'} ${job.service_type} — ${job.description||''}</div></div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span class="badge ${statusBadgeCls(job.status)}" style="font-size:11px;padding:4px 10px">${STATUS_LABELS[job.status]||job.status}</span>
+          <span class="badge ${job.priority==='urgent'?'br':job.priority==='high'?'by':'bb'}">${job.priority}</span>
         </div>
       </div>
-    </div>`).join('') : '<div class="text-xs text-muted" style="padding:12px 0;text-align:center">✓ No active alerts</div>';
-
-  const hist = document.getElementById('alertHistoryBody');
-  if (hist) hist.innerHTML = ALL_ALERTS.slice(0, 20).map(a => {
-    const locCls = { AQ:'bb', PQ:'by', MQ:'bmix' }[a.loc] || 'bm';
-    const typeCls = { crit:'br', warn:'by', info:'bb', ok:'bg' }[a.type] || 'bm';
-    return `<tr>
-      <td class="mono text-muted">${fmtTime(a.created_at)}</td>
-      <td>${a.loc ? `<span class="badge ${locCls}">${a.loc}</span>` : '—'}</td>
-      <td><span class="badge ${typeCls}">${a.type}</span></td>
-      <td class="gold">${a.tank_id || '—'}</td>
-      <td class="text-xs text-muted">${(a.detail || '').substring(0, 60)}</td>
-      <td class="text-xs" style="color:${a.resolved ? 'var(--green)' : '#7a96ae'}">${a.resolved ? 'Resolved' : a.acknowledged ? 'Acked' : 'Open'}</td>
-    </tr>`;
-  }).join('');
-}
-
-async function ackAlert(id, btn) {
-  await api(`/api/alerts/${id}/acknowledge`, { method: 'POST' });
-  if (btn) btn.closest('.alert-item').style.opacity = '.4';
-  await loadAlerts(); renderAlerts(); updateBadges();
-}
-async function resolveAlert(id, btn) {
-  await api(`/api/alerts/${id}/resolve`, { method: 'POST' });
-  if (btn) btn.closest('.alert-item').remove();
-  await loadAlerts(); renderAlerts(); updateBadges();
-  showToast('✓', 'Alert resolved');
-}
-async function ackAllAlerts() {
-  const active = ALL_ALERTS.filter(a => !a.resolved && !a.acknowledged);
-  await Promise.all(active.map(a => api(`/api/alerts/${a.id}/acknowledge`, { method: 'POST' })));
-  await loadAlerts(); renderAlerts(); updateBadges();
-  showToast('✓', 'All non-critical alerts acknowledged');
-}
-function contactSupplier(id) { showToast('📞', 'Supplier contacted for reorder'); }
-
-// ═══════════════════════════════════════════════
-// BLEND JOBS
-// ═══════════════════════════════════════════════
-function renderBlendJobs() {
-  const el = document.getElementById('blendJobList');
-  if (!el) return;
-  if (!ALL_BLEND_JOBS.length) { el.innerHTML = '<div class="text-xs text-muted">No active blend jobs</div>'; return; }
-  el.innerHTML = ALL_BLEND_JOBS.slice(0, 6).map(j => {
-    const done = j.status === 'done';
-    const prog = j.progress || 0;
-    const fillCls = done ? 'fg-ok' : prog > 60 ? 'fg-warn' : 'fg-blue';
-    return `<div style="padding:8px 0;border-bottom:1px solid #d0dce8">
-      <div class="flex justify-between items-center">
-        <strong class="text-xs" style="color:#0d2240">${j.job_ref} · ${j.target_density} ppg · ${j.loc}-${j.mix_tank}</strong>
-        ${done ? '<span class="badge bg">Done</span>' : `<span class="mono text-xs text-gold">${prog}%</span>`}
+      <div class="jd-meta-grid">
+        <div class="jd-meta-item"><div class="label">Well</div><div class="value">${job.well_name||'—'}</div></div>
+        <div class="jd-meta-item"><div class="label">Location</div><div class="value">${job.field_location||'—'}</div></div>
+        <div class="jd-meta-item"><div class="label">PO Number</div><div class="value">${job.po_number||'—'}</div></div>
+        <div class="jd-meta-item"><div class="label">Cost Estimate</div><div class="value" style="color:var(--citron)">${job.cost_estimate_total?'$'+fmt(job.cost_estimate_total):'—'}</div></div>
       </div>
-      <div class="tgauge mt8"><div class="tgauge-fill ${fillCls}" style="width:${prog}%"></div></div>
-      <div class="text-xs text-muted mt8">${j.target_vol} bbl ${j.linked_order ? '· ' + j.linked_order : ''} ${done ? '· ✓ Ready to ship' : `· Progress: ${prog}%`}</div>
+    </div>
+
+    <!-- Workflow Stepper -->
+    <div class="card mb16">
+      <div class="ct" style="margin-bottom:8px">Workflow Progress</div>
+      <div class="workflow-stepper">${JOB_STATUSES.slice(0,10).map((s,i)=>`<div class="ws-step ${i<si?'done':i===si?'active':''}"><div class="ws-dot">${i<si?'✓':i===si?'●':i+1}</div><div class="ws-label">${STATUS_LABELS[s]}</div></div>`).join('')}</div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+        ${si<JOB_STATUSES.length-1 ? `<button class="btn primary" onclick="advanceJob(${job.id},'${JOB_STATUSES[si+1]}')">Advance → ${STATUS_LABELS[JOB_STATUSES[si+1]]}</button>` : ''}
+        ${job.status==='cost_estimate' ? `<button class="btn" style="background:rgba(42,146,0,.1);border-color:var(--green);color:var(--green)" onclick="approveJob(${job.id})">✓ Approve</button>` : ''}
+      </div>
+    </div>
+
+    <div class="job-detail-grid">
+      <div>
+        <!-- Costs -->
+        <div class="card mb16">
+          <div class="ch"><div class="ct">💰 Cost Tracker</div><button class="btn sm primary" onclick="document.getElementById('ac-jobid').value=${job.id};openModal('addcost')">+ Add Cost</button></div>
+          ${(job.costs||[]).length ? `<div>
+            <div class="cost-row header"><div>Category</div><div>Description</div><div>Qty</div><div>Unit</div><div>Unit $</div><div>Total</div><div></div></div>
+            ${job.costs.map(c=>`<div class="cost-row"><div><span class="cat cat-${c.category.toLowerCase()}">${c.category}</span></div><div>${c.description}</div><div class="mono">${c.quantity}</div><div>${c.unit}</div><div class="mono">$${c.unit_cost.toLocaleString()}</div><div class="mono" style="color:var(--green)">$${c.total_cost.toLocaleString()}</div><div><span class="ca" onclick="deleteCost(${c.id},${job.id})">✕</span></div></div>`).join('')}
+            <div class="cost-total-bar"><div class="label">Total Estimated Cost</div><div class="value">$${(job.costs||[]).reduce((s,c)=>s+c.total_cost,0).toLocaleString()}</div></div>
+          </div>` : '<div class="text-xs text-muted">No costs added yet</div>'}
+        </div>
+
+        <!-- Documents -->
+        <div class="card mb16">
+          <div class="ch"><div class="ct">📄 Documents</div>
+            <div style="display:flex;gap:4px">
+              <button class="btn sm" onclick="generateDoc(${job.id},'cost_estimate')">Cost Est.</button>
+              <button class="btn sm" onclick="generateDoc(${job.id},'loadout_list')">Loadout</button>
+              <button class="btn sm" onclick="generateDoc(${job.id},'delivery_ticket')">Delivery</button>
+              <button class="btn sm" onclick="generateDoc(${job.id},'return_ticket')">Return</button>
+            </div>
+          </div>
+          <div class="doc-grid">${(job.documents||[]).map(d=>`<div class="doc-card">
+            <div class="dc-icon">📄</div>
+            <div><div class="dc-title">${d.title}</div><div class="dc-ref">${d.doc_reference}</div><div class="dc-date">${d.doc_number} · ${fmtTime(d.generated_at)}</div>
+            <div class="dc-actions"><a class="btn sm primary" href="/api/documents/${d.id}/pdf" target="_blank">Export PDF</a>
+            <button class="btn sm" onclick="emailDoc(${job.id},'${d.doc_type}')">📧 Email</button></div></div></div>`).join('')||'<div class="text-xs text-muted">No documents generated yet</div>'}</div>
+        </div>
+      </div>
+
+      <div>
+        <!-- Assets -->
+        <div class="card mb16">
+          <div class="ch"><div class="ct">🔧 Assigned Assets</div><button class="btn sm" onclick="assignAssetToJob(${job.id})">+ Assign</button></div>
+          ${(job.assets||[]).map(a=>`<div style="padding:8px 0;border-bottom:1px solid #e8eef5;display:flex;justify-content:space-between;align-items:center">
+            <div><div style="font-family:var(--M);font-size:10px;color:var(--blue2)">${a.asset_number}</div><div style="font-size:11px;color:#0d2240">${a.name}</div><div style="font-size:9px;color:#7a96ae">${a.category}</div></div>
+            ${!a.returned_at ? `<button class="btn sm" onclick="returnAssetFromJob(${job.id},${a.asset_id})">Return</button>` : '<span class="badge bg">Returned</span>'}
+          </div>`).join('')||'<div class="text-xs text-muted">No assets assigned</div>'}
+        </div>
+
+        <!-- Actions -->
+        <div class="card mb16">
+          <div class="ct" style="margin-bottom:12px">⚡ Quick Actions</div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <button class="btn w100" onclick="openDeliveryTicketModal(${job.id})">🚚 Create Delivery Ticket</button>
+            <button class="btn w100" onclick="emailDoc(${job.id},'delivery_ticket')">📧 Email Client</button>
+            <button class="btn w100" onclick="generateDoc(${job.id},'pallet_manifest')">📦 Generate Manifest</button>
+            ${job.status!=='closed' ? `<button class="btn w100 danger" onclick="advanceJob(${job.id},'closed')">🏁 Close Job</button>` : ''}
+          </div>
+        </div>
+
+        <!-- Delivery Tickets -->
+        <div class="card">
+          <div class="ct" style="margin-bottom:10px">🚚 Delivery Tickets</div>
+          ${(job.deliveryTickets||[]).map(t=>`<div style="padding:6px 0;border-bottom:1px solid #e8eef5">
+            <div style="font-family:var(--M);font-size:10px;color:var(--blue2)">${t.ticket_number}</div>
+            <div style="font-size:11px">${t.driver_name||'—'} · ${t.delivery_date||'—'}</div>
+            <span class="badge ${t.status==='signed'?'bg':'by'}">${t.status}</span>
+          </div>`).join('')||'<div class="text-xs text-muted">No delivery tickets</div>'}
+        </div>
+      </div>
     </div>`;
-  }).join('');
 }
 
-// ═══════════════════════════════════════════════
-// BLEND CALC
-// ═══════════════════════════════════════════════
-function calcBlend() {
-  const target = parseFloat(document.getElementById('blendTarget').value) || 12.5;
-  const vol    = parseFloat(document.getElementById('blendVol').value) || 500;
-  const sources = [];
-  for (let i = 1; i <= 5; i++) {
-    if (document.getElementById('bc' + i).checked)
-      sources.push({ i, d: parseFloat(document.getElementById('bd' + i).value) || 9, prices: [28, 48, 58, 290, 740][i - 1], label: ['NaCl', 'CaCl₂ 11.2', 'CaCl₂ 11.6', 'CaBr₂', 'ZnBr₂'][i - 1] });
-  }
-  const set = (id, val, cls = '') => { const el = document.getElementById(id); if (el) { el.textContent = val; if (cls) el.className = 'rv ' + cls; } };
-  if (sources.length < 2) { set('bFeasible', 'Select 2 sources', 'r'); ['bV1','bV2','bDens','bCost','bSale','bMargin','bProfit'].forEach(id => set(id, '—')); return; }
-  let best = null;
-  for (let a = 0; a < sources.length; a++) for (let b = a + 1; b < sources.length; b++) {
-    const lo = Math.min(sources[a].d, sources[b].d), hi = Math.max(sources[a].d, sources[b].d);
-    if (target >= lo && target <= hi) { best = [sources[a], sources[b]]; break; }
-    if (!best && Math.abs((sources[a].d + sources[b].d) / 2 - target) < 5) best = [sources[a], sources[b]];
-  }
-  if (!best) best = [sources[0], sources[1]];
-  const [s1, s2] = best;
-  const lo = s1.d < s2.d ? s1 : s2, hi = s1.d < s2.d ? s2 : s1;
-  let v1, v2;
-  if (Math.abs(hi.d - lo.d) < 0.01) { v1 = vol / 2; v2 = vol / 2; }
-  else { const ratio = (target - lo.d) / (hi.d - lo.d); v2 = ratio * vol; v1 = vol - v2; }
-  if (v1 < 0 || v2 < 0) { set('bFeasible', 'Out of range', 'r'); return; }
-  const achieved = (v1 * lo.d + v2 * hi.d) / vol;
-  const cost = v1 * lo.prices + v2 * hi.prices;
-  const pricePerBbl = target * 4.8 + 2;
-  const saleTotal = vol * pricePerBbl;
-  const margin = (saleTotal - cost) / saleTotal * 100;
-  set('bFeasible', 'Yes ✓', 'g');
-  set('bV1', `${v1.toFixed(0)} bbl ${lo.label}`);
-  set('bV2', `${v2.toFixed(0)} bbl ${hi.label}`);
-  set('bDens', achieved.toFixed(2) + ' ppg', 'gold');
-  set('bCost', '$' + cost.toLocaleString(undefined, { maximumFractionDigits: 0 }));
-  set('bSale', '$' + saleTotal.toLocaleString(undefined, { maximumFractionDigits: 0 }), 'g');
-  set('bMargin', margin.toFixed(1) + '%', margin > 40 ? 'g' : 'gold');
-  set('bProfit', '$' + (saleTotal - cost).toLocaleString(undefined, { maximumFractionDigits: 0 }), 'g');
+async function advanceJob(id, status) {
+  await api(`/api/jobs/${id}/status`, {method:'PUT',body:JSON.stringify({status})}); await loadJobs(); openJobDetail(id); showToast('✓',`Job advanced to ${STATUS_LABELS[status]}`);
+}
+async function approveJob(id) {
+  await api(`/api/jobs/${id}/approve`, {method:'POST',body:JSON.stringify({approved_by:currentUser?.name||'Admin'})}); await loadJobs(); openJobDetail(id); showToast('✓','Job approved');
+}
+async function generateDoc(jobId, type) {
+  await api('/api/documents/generate', {method:'POST',body:JSON.stringify({job_id:jobId,doc_type:type})}); openJobDetail(jobId); showToast('📄',`Document generated`);
+}
+async function emailDoc(jobId, docType) {
+  const job = ALL_JOBS.find(j=>j.id===jobId); const client = ALL_CLIENTS.find(c=>c.id===job?.client_id);
+  await api(`/api/email/send-ticket/${jobId}`, {method:'POST',body:JSON.stringify({to:client?.email||'client@example.com'})}); showToast('📧','Email sent (mock mode)');
+}
+async function deleteCost(costId, jobId) { await api(`/api/costs/${costId}`,{method:'DELETE'}); openJobDetail(jobId); }
+async function assignAssetToJob(jobId) {
+  const avail=ALL_ASSETS.filter(a=>a.status==='available');
+  if(!avail.length) return showToast('⚠','No available assets');
+  const assetId=avail[0].id;
+  await api(`/api/jobs/${jobId}/assets`,{method:'POST',body:JSON.stringify({asset_id:assetId,notes:'Assigned from job detail'})}); await loadAssets(); openJobDetail(jobId); showToast('✓','Asset assigned');
+}
+async function returnAssetFromJob(jobId, assetId) {
+  await api(`/api/jobs/${jobId}/assets/${assetId}/return`,{method:'PUT',body:JSON.stringify({condition_in:'good'})}); await loadAssets(); openJobDetail(jobId); showToast('✓','Asset returned');
+}
+function openDeliveryTicketModal(jobId) {
+  document.getElementById('dt-jobid').value=jobId;
+  const job=ALL_JOBS.find(j=>j.id===jobId);
+  if(job) document.getElementById('dt-address').value=job.field_location||'';
+  document.getElementById('dt-date').value=new Date().toISOString().split('T')[0];
+  openModal('deliveryticket');
 }
 
-function quickBlendCalc() {
-  const d = parseFloat(document.getElementById('quickDensity').value);
-  setEl('quickDensVal', d.toFixed(1));
-  setEl('qbPrice', '$' + Math.round(d * 4.8 + 2) + '/bbl');
-  setEl('qbFeasible', d >= 8.33 && d <= 19.2 ? 'Yes ✓' : 'Check sources');
+// ═══ ASSETS PAGE ═══
+function renderAssets() {
+  const filter = (document.getElementById('assetFilter')||{value:'all'}).value;
+  let assets = filter==='all' ? ALL_ASSETS : ALL_ASSETS.filter(a=>a.status===filter);
+  setEl('as-total', ALL_ASSETS.length); setEl('as-avail', ALL_ASSETS.filter(a=>a.status==='available').length);
+  setEl('as-deployed', ALL_ASSETS.filter(a=>a.status==='deployed').length); setEl('as-maint', ALL_ASSETS.filter(a=>a.status==='maintenance').length);
+
+  const icons={'Filtration':'🔵','Wellbore Cleanup':'🟣','Pumps':'🟠','Containers':'🟢','Chemical Equipment':'🟡','Instrumentation':'🔷','HSE Equipment':'🔴'};
+  const statusBadge = s => ({available:'bg',deployed:'bb',maintenance:'by',retired:'bm'}[s]||'bm');
+  setEl('assetGrid', assets.map(a=>`<div class="asset-card">
+    <div class="ac-status"><span class="badge ${statusBadge(a.status)}">${a.status}</span></div>
+    <div class="ac-icon ${a.category.toLowerCase().replace(/\s+/g,'')}">${icons[a.category]||'🔧'}</div>
+    <div class="ac-number">${a.asset_number}</div>
+    <div class="ac-name">${a.name}</div>
+    <div class="ac-meta">${a.category} · ${a.location||'—'}</div>
+    <div class="ac-meta" style="margin-top:2px">S/N: ${a.serial_number||'—'}</div>
+  </div>`).join('')||'<div class="text-xs text-muted">No assets found</div>');
 }
 
-function copyBlendRecipe() {
-  const d = document.getElementById('bDens').textContent;
-  const v = document.getElementById('blendVol').value;
-  navigator.clipboard.writeText(`Blend: ${d} · ${v} bbl\nSource 1: ${document.getElementById('bV1').textContent}\nSource 2: ${document.getElementById('bV2').textContent}`).catch(() => {});
-  showToast('📋', 'Blend recipe copied to clipboard');
+// ═══ TANK FARM ═══
+function renderTankFarm() {
+  const storage=ALL_TANKS.filter(t=>t.type==='storage');
+  const crits=storage.filter(t=>pct(t)<=t.crit_thresh).length;
+  const totalVol=storage.reduce((s,t)=>s+t.vol,0);
+  const totalCap=storage.reduce((s,t)=>s+t.cap,0);
+  setEl('tf-util',`${Math.round(totalVol/totalCap*100||0)}<span class="ku">%</span>`);
+  setEl('tf-crits',crits);
+  setEl('tf-inv',`${(totalVol/1000).toFixed(1)}<span class="ku">K bbl</span>`);
+  ['AQ','PQ','MQ'].forEach(loc=>{
+    const st=ALL_TANKS.filter(t=>t.loc===loc&&t.type==='storage');
+    const mx=ALL_TANKS.filter(t=>t.loc===loc&&t.type==='mixing');
+    setEl('tankGrid-'+loc, st.map(makeTankCard).join(''));
+    setEl('mixGrid-'+loc, mx.map(makeTankCard).join(''));
+    const vol=st.reduce((s,t)=>s+t.vol,0), cap=st.reduce((s,t)=>s+t.cap,0);
+    setEl('loc-stats-'+loc,`<div class="loc-stat"><div class="v">${vol.toLocaleString()}</div><div class="l">bbl</div></div><div class="loc-stat"><div class="v">${Math.round(vol/cap*100||0)}%</div><div class="l">util</div></div>`);
+  });
 }
+let activeLoc='AQ';
+function switchLocTab(loc) { activeLoc=loc; ['AQ','PQ','MQ'].forEach(l=>{document.getElementById('loc-panel-'+l).style.display=l===loc?'block':'none'; const tab=document.getElementById('ltab-'+l); tab.className='loc-tab'; if(l===loc) tab.classList.add('active-'+l.toLowerCase());}); }
+function pct(t) { return t.cap>0?(t.vol/t.cap)*100:0; }
+function tankStatus(t) { if(t.type==='mixing') return 'mix'; const p=pct(t); if(p<=t.crit_thresh) return 'crit'; if(p<=t.warn_thresh) return 'warn'; return 'ok'; }
+function makeTankCard(t) { const p=Math.round(pct(t)),st=tankStatus(t),fc={crit:'fg-crit',warn:'fg-warn',ok:'fg-ok',mix:'fg-mix'}[st]||'fg-ok',dc={crit:'s-crit',warn:'s-warn',ok:'s-ok',mix:'s-mix'}[st]||'s-ok';
+  return `<div class="tcard ${t.type==='mixing'?'mix-tank':st}" onclick="openTankDetail('${t.id}')"><div class="tstatus ${dc}"></div><div class="tid">${t.id}</div><div class="tproduct">${t.product} ${t.grade}</div><div class="tgauge"><div class="tgauge-fill ${fc}" style="width:${Math.min(100,p)}%"></div></div><div class="tpct">${p}%</div><div class="tvol">${t.vol.toLocaleString()}/${t.cap.toLocaleString()} bbl</div></div>`; }
+function openTankDetail(id) { const t=ALL_TANKS.find(x=>x.id===id); if(!t) return; const p=Math.round(pct(t)),st=tankStatus(t);
+  setEl('tankDetailInner',`<div class="modal-title">${t.id} · ${t.loc}</div><div class="td-header"><div><div class="td-id">${t.id}</div><div class="td-product">${t.product} · ${t.grade}</div></div><div class="td-gauge-wrap"><div class="tgauge" style="height:8px"><div class="tgauge-fill ${({crit:'fg-crit',warn:'fg-warn',ok:'fg-ok',mix:'fg-mix'}[st])}" style="width:${p}%"></div></div><div class="td-pct" style="text-align:right">${p}%</div><div class="td-vol" style="text-align:right">${t.vol.toLocaleString()}/${t.cap.toLocaleString()} bbl</div></div></div>`);
+  openModal('tankdetail'); }
 
-// ═══════════════════════════════════════════════
-// ORDERS TABLE
-// ═══════════════════════════════════════════════
-function renderOrdersTable() {
-  const filter = (document.getElementById('orderFilter') || { value: 'all' }).value;
-  const filtered = filter === 'all' ? ALL_ORDERS : ALL_ORDERS.filter(o => o.status === filter);
-  const body = document.getElementById('fullOrdersBody');
-  if (body) body.innerHTML = filtered.map(o => orderRow(o, true)).join('');
-
-  const stats = {
-    open: ALL_ORDERS.filter(o => o.status !== 'delivered').length,
-    pipeline: ALL_ORDERS.filter(o => o.status !== 'delivered').reduce((s, o) => s + (o.val || 0), 0),
-    delivered: ALL_ORDERS.filter(o => o.status === 'delivered').length,
-    revenue: ALL_ORDERS.reduce((s, o) => s + (o.val || 0), 0)
-  };
-  setEl('ord-open', stats.open);
-  setEl('ord-pipeline', '$' + fmt(stats.pipeline));
-  setEl('ord-delivered', stats.delivered);
-  setEl('ord-revenue', '$' + fmt(stats.revenue));
+// ═══ ALERTS ═══
+function renderAlerts() {
+  const active=ALL_ALERTS.filter(a=>!a.resolved);
+  setEl('al-total',active.length); setEl('al-crits',active.filter(a=>a.type==='crit').length); setEl('al-warns',active.filter(a=>a.type==='warn').length);
+  const feed=document.getElementById('alertFeed');
+  if(feed) feed.innerHTML=active.length?active.map(a=>`<div class="alert-item ${a.type}"><div class="ai-icon">${a.icon}</div><div class="ai-body"><div class="ai-title">${a.title}</div><div class="ai-detail">${a.detail||''}</div><div class="ai-time">${timeAgo(a.created_at)}</div>
+    <div class="ai-actions"><button class="btn sm" onclick="resolveAlert(${a.id})">Resolve</button></div></div></div>`).join(''):'<div class="text-xs text-muted" style="text-align:center;padding:12px">✓ No active alerts</div>';
 }
+async function resolveAlert(id) { await api(`/api/alerts/${id}/resolve`,{method:'POST'}); await loadAlerts(); renderAlerts(); updateBadges(); showToast('✓','Alert resolved'); }
+async function ackAllAlerts() { const active=ALL_ALERTS.filter(a=>!a.resolved&&!a.acknowledged); await Promise.all(active.map(a=>api(`/api/alerts/${a.id}/acknowledge`,{method:'POST'}))); await loadAlerts(); renderAlerts(); showToast('✓','All acknowledged'); }
 
+// ═══ BLEND JOBS ═══
+function renderBlendJobs() { const el=document.getElementById('blendJobList'); if(!el) return; if(!ALL_BLEND_JOBS.length){el.innerHTML='<div class="text-xs text-muted">No blend jobs</div>';return;}
+  el.innerHTML=ALL_BLEND_JOBS.slice(0,6).map(j=>`<div style="padding:8px 0;border-bottom:1px solid #d0dce8"><div class="flex justify-between items-center"><strong class="text-xs" style="color:#0d2240">${j.job_ref} · ${j.target_density}ppg</strong>${j.status==='done'?'<span class="badge bg">Done</span>':`<span class="mono text-xs text-gold">${j.progress}%</span>`}</div><div class="tgauge mt8"><div class="tgauge-fill ${j.status==='done'?'fg-ok':'fg-blue'}" style="width:${j.progress}%"></div></div></div>`).join(''); }
+function calcBlend() { const t=parseFloat(document.getElementById('blendTarget').value)||12.5, v=parseFloat(document.getElementById('blendVol').value)||500;
+  const ppb=t*4.8+2, cost=v*ppb*0.6, sale=v*ppb;
+  setEl('bFeasible',t>=8.33&&t<=19.2?'Yes ✓':'Check sources'); setEl('bDens',t.toFixed(1)+' ppg'); setEl('bCost','$'+Math.round(cost).toLocaleString()); setEl('bSale','$'+Math.round(sale).toLocaleString()); }
+
+// ═══ ORDERS ═══
 function renderOrders() { renderOrdersTable(); }
-
-const STATUS_MAP = {
-  approved: { cls: 'bg', lbl: 'Approved' }, transit: { cls: 'bb', lbl: 'En Route' },
-  delivered: { cls: 'bm', lbl: 'Delivered' }, blending: { cls: 'by', lbl: 'Blending' }, quote: { cls: 'bc', lbl: 'Quote' }
-};
-
-function orderRow(o, full = false) {
-  const s = STATUS_MAP[o.status] || { cls: 'bm', lbl: o.status };
-  return `<tr>
-    <td class="gold">${o.id}</td>
-    ${full ? `<td class="text-xs text-muted">${(o.date || '').substring(5)}</td>` : ''}
-    <td><strong style="color:#0d2240">${o.client}</strong></td>
-    <td>${o.product}</td>
-    ${full ? `<td class="mono">${o.density || '—'} ppg</td>` : ''}
-    <td class="mono">${(o.vol || 0).toLocaleString()} bbl</td>
-    <td class="green">$${(o.val || 0).toLocaleString()}</td>
-    <td><span class="badge ${s.cls}">${s.lbl}</span></td>
-    <td>${o.delivery || '—'}</td>
-    <td>
-      ${full ? `<select class="fi" style="width:110px;padding:3px 6px;font-size:10px" onchange="updateOrderStatus('${o.id}',this.value)">
-        <option value="">— Update —</option>
-        <option value="quote">Quote</option><option value="approved">Approved</option>
-        <option value="blending">Blending</option><option value="transit">En Route</option><option value="delivered">Delivered</option>
-      </select>` : `<span class="ca" onclick="showToast('📋','${o.id}')">View</span>`}
-    </td>
-  </tr>`;
+function renderOrdersTable() {
+  const filter=(document.getElementById('orderFilter')||{value:'all'}).value;
+  const filtered=filter==='all'?ALL_ORDERS:ALL_ORDERS.filter(o=>o.status===filter);
+  const SMAP={approved:{cls:'bg',l:'Approved'},transit:{cls:'bb',l:'En Route'},delivered:{cls:'bm',l:'Delivered'},blending:{cls:'by',l:'Blending'},quote:{cls:'bc',l:'Quote'}};
+  setEl('fullOrdersBody', filtered.map(o=>{const s=SMAP[o.status]||{cls:'bm',l:o.status}; return `<tr><td class="gold">${o.id}</td><td class="text-xs text-muted">${(o.date||'').substring(5)}</td><td><strong style="color:#0d2240">${o.client}</strong></td><td>${o.product}</td><td class="mono">${(o.vol||0).toLocaleString()} bbl</td><td class="green">$${(o.val||0).toLocaleString()}</td><td><span class="badge ${s.cls}">${s.l}</span></td><td><select class="fi" style="width:100px;padding:3px 6px;font-size:10px" onchange="updateOrderStatus('${o.id}',this.value)"><option>—</option><option value="approved">Approved</option><option value="transit">En Route</option><option value="delivered">Delivered</option></select></td></tr>`;}).join(''));
+  const open=ALL_ORDERS.filter(o=>o.status!=='delivered'); setEl('ord-open',open.length); setEl('ord-pipeline','$'+fmt(open.reduce((s,o)=>s+(o.val||0),0)));
+  setEl('ord-delivered',ALL_ORDERS.filter(o=>o.status==='delivered').length); setEl('ord-revenue','$'+fmt(ALL_ORDERS.reduce((s,o)=>s+(o.val||0),0)));
 }
+async function updateOrderStatus(id,status) { if(!status||status==='—') return; await api(`/api/orders/${id}/status`,{method:'PUT',body:JSON.stringify({status})}); await loadOrders(); renderOrders(); showToast('✓','Order updated'); }
 
-async function updateOrderStatus(id, status) {
-  if (!status) return;
-  try {
-    await api(`/api/orders/${id}/status`, { method: 'PUT', body: JSON.stringify({ status }) });
-    await loadOrders(); renderOrders(); updateBadges();
-    showToast('✓', `Order ${id} → ${STATUS_MAP[status]?.lbl || status}`);
-  } catch (e) { showToast('⚠', e.message); }
-}
+// ═══ PRODUCT CATALOGS ═══
+function renderProductCatalogs() { setEl('productCatalog', ALL_PRODUCTS.map(p=>`<div class="pcard ${p.featured?'featured':''}"><div class="pc-density">${p.density}<span class="pc-unit">ppg</span></div><div class="pc-name">${p.name}</div><div class="pc-desc">${p.description||''}</div><div class="pc-price">$${p.price}/bbl</div><div class="pc-avail">${(p.avail_vol||0).toLocaleString()} bbl</div></div>`).join('')); }
 
-// ═══════════════════════════════════════════════
-// PRODUCT CATALOGS
-// ═══════════════════════════════════════════════
-function renderProductCatalogs() {
-  const adminCards = ALL_PRODUCTS.map(p => productCard(p, false)).join('');
-  const custCards  = ALL_PRODUCTS.map(p => productCard(p, true)).join('');
-  const portalCards = ALL_PRODUCTS.map(p => productCard(p, false)).join('');
-  ['productCatalog', 'adminCatalog'].forEach(id => setEl(id, adminCards));
-  setEl('customerCatalog', custCards);
-
-  // Portal orders table
-  const portOrders = ALL_ORDERS.filter(o => o.source === 'portal').slice(0, 10);
-  setEl('portalOrdersBody', portOrders.map(o => `
-    <tr><td class="gold">${o.id}</td><td>${o.contact || '—'}</td><td>${o.client}</td>
-    <td>${o.product}</td><td>${(o.vol || 0).toLocaleString()} bbl</td>
-    <td class="green">$${(o.val || 0).toLocaleString()}</td>
-    <td class="text-xs text-muted">${timeAgo(o.created_at)}</td>
-    <td><span class="badge ${(STATUS_MAP[o.status] || {}).cls || 'bm'}">${(STATUS_MAP[o.status] || {}).lbl || o.status}</span></td></tr>`).join('') || '<tr><td colspan="8" style="text-align:center;color:#7a96ae">No portal orders yet</td></tr>');
-}
-
-function productCard(p, customer) {
-  return `<div class="pcard ${p.featured ? 'featured' : ''}" ${customer ? `onclick="showToast('🛒','${p.name} selected')"` : ''}>
-    ${p.featured ? '<div class="pc-badge"><span class="badge by">Popular</span></div>' : ''}
-    <div class="pc-density">${p.density}<span class="pc-unit"> ppg</span></div>
-    <div class="pc-name">${p.name}</div>
-    <div class="pc-desc">${p.description || ''}</div>
-    <div class="pc-price">$${p.price}/bbl</div>
-    <div class="pc-avail">${(p.avail_vol || 0).toLocaleString()} bbl available</div>
-    ${customer ? `<button class="btn sm primary" style="width:100%;margin-top:10px">Order Now</button>` : ''}
-  </div>`;
-}
-
-// ═══════════════════════════════════════════════
-// THRESHOLDS
-// ═══════════════════════════════════════════════
-function renderThresholds() {
-  ['AQ', 'PQ', 'MQ'].forEach(loc => {
-    const tanks = ALL_TANKS.filter(t => t.loc === loc);
-    const el = document.getElementById('thresh-inner-' + loc);
-    if (!el) return;
-    el.innerHTML = tanks.map(t => {
-      const p = Math.round(pct(t));
-      const st = tankStatus(t);
-      const stCls = { crit: 'br', warn: 'by', mix: 'bmix', ok: 'bg' }[st] || 'bg';
-      const stLbl = st === 'mix' ? 'MIX' : st.toUpperCase();
-      return `<div class="thresh-row">
-        <span class="tr-tid">${t.id}</span>
-        <span class="tr-product">${t.product} ${t.grade}</span>
-        <span class="tr-pct">${p}%</span>
-        <input type="range" class="tr-slider range-inp" min="5" max="50" value="${t.warn_thresh}" data-tank="${t.id}" oninput="this.previousElementSibling.textContent=this.value+'%'">
-        <span class="tr-status"><span class="badge ${stCls}">${stLbl}</span></span>
-      </div>`;
-    }).join('');
-  });
-}
-
-async function saveThresholds() {
-  const sliders = document.querySelectorAll('.tr-slider');
-  const updates = [];
-  sliders.forEach(s => {
-    const tankId = s.dataset.tank;
-    const warn = parseInt(s.value);
-    const tank = ALL_TANKS.find(t => t.id === tankId);
-    if (tank && warn !== tank.warn_thresh) updates.push(api(`/api/tanks/${tankId}`, { method: 'PUT', body: JSON.stringify({ ...tank, warn_thresh: warn }) }));
-  });
-  await Promise.all(updates);
-  await loadTanks(); renderThresholds();
-  showToast('✓', 'Thresholds saved');
-}
-
-// ═══════════════════════════════════════════════
-// ANALYTICS
-// ═══════════════════════════════════════════════
+// ═══ ANALYTICS ═══
 async function renderAnalytics() {
-  const d = await api('/api/analytics/summary');
-  if (!d) return;
-  setEl('an-ytd', '$' + fmt(d.totalRevenue));
-  const totalVol = ALL_ORDERS.reduce((s, o) => s + (o.vol || 0), 0);
-  setEl('an-avgbbl', '$' + (totalVol > 0 ? (d.totalRevenue / totalVol).toFixed(1) : '—'));
-  setEl('an-clients', d.operators?.length || '—');
-  setEl('an-byProduct', (d.byProduct || []).map(p => `<tr>
-    <td>${p.product}</td><td class="mono">${(p.vol || 0).toLocaleString()}</td>
-    <td class="green">$${(p.revenue || 0).toLocaleString()}</td>
-    <td><div class="tgauge" style="width:80px"><div class="tgauge-fill fg-ok" style="width:${Math.min(100, (p.revenue / (d.totalRevenue || 1)) * 100)}%"></div></div></td>
-  </tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:#7a96ae">No data</td></tr>');
-  setEl('an-byClient', (d.byClient || []).slice(0, 6).map(c => `<tr>
-    <td>${c.client}</td><td class="green">$${(c.revenue || 0).toLocaleString()}</td><td class="mono text-xs">${c.count}</td>
-  </tr>`).join('') || '<tr><td colspan="3" style="text-align:center;color:#7a96ae">No data</td></tr>');
+  const totalRev=ALL_ORDERS.reduce((s,o)=>s+(o.val||0),0);
+  const completed=ALL_JOBS.filter(j=>j.status==='closed'||j.status==='delivered').length;
+  setEl('an-ytd','$'+fmt(totalRev)); setEl('an-completed',completed);
+  setEl('an-avgjob', ALL_JOBS.length?'$'+fmt(Math.round(ALL_JOBS.reduce((s,j)=>s+(j.cost_estimate_total||0),0)/ALL_JOBS.length)):'$0');
+  setEl('an-clients',ALL_CLIENTS.length);
+  const bySvc={}; ALL_JOBS.forEach(j=>{if(!bySvc[j.service_type]) bySvc[j.service_type]={count:0,val:0}; bySvc[j.service_type].count++; bySvc[j.service_type].val+=j.cost_estimate_total||0;});
+  setEl('an-byService',Object.entries(bySvc).map(([s,d])=>`<div class="rr"><span class="rl">${s}</span><span class="rv">${d.count} jobs · <span style="color:var(--green)">$${fmt(d.val)}</span></span></div>`).join('')||'<div class="text-xs text-muted">No data</div>');
+  const byClient={}; ALL_JOBS.forEach(j=>{if(!byClient[j.client_name]) byClient[j.client_name]={count:0,val:0}; byClient[j.client_name].count++; byClient[j.client_name].val+=j.cost_estimate_total||0;});
+  setEl('an-byClient',Object.entries(byClient).sort((a,b)=>b[1].val-a[1].val).map(([c,d])=>`<tr><td>${c}</td><td class="mono">${d.count}</td><td class="green">$${fmt(d.val)}</td></tr>`).join('')||'<tr><td colspan="3" class="text-muted">No data</td></tr>');
 }
 
-// ═══════════════════════════════════════════════
-// CLIENTS PAGE
-// ═══════════════════════════════════════════════
-function renderClients() {
-  const body = document.getElementById('clientsBody');
-  if (!body) return;
-  const clientOrders = {};
-  ALL_ORDERS.forEach(o => {
-    if (!clientOrders[o.client]) clientOrders[o.client] = { count: 0, spend: 0, last: o.date };
-    clientOrders[o.client].count++;
-    clientOrders[o.client].spend += o.val || 0;
-    if (o.date > clientOrders[o.client].last) clientOrders[o.client].last = o.date;
-  });
-  const rows = Object.entries(clientOrders).sort((a, b) => b[1].spend - a[1].spend).map(([client, d]) => `<tr>
-    <td class="white">${client}</td><td>${ALL_ORDERS.find(o => o.client === client)?.contact || '—'}</td>
-    <td>${d.count}</td><td class="green">$${(d.spend || 0).toLocaleString()}</td>
-    <td><span class="badge bg">Active</span></td><td>${timeAgo(d.last)}</td>
-  </tr>`).join('');
-  body.innerHTML = rows || '<tr><td colspan="6" style="text-align:center;color:#7a96ae">No clients yet</td></tr>';
+// ═══ FORM SUBMISSIONS ═══
+async function submitNewJob() {
+  const client_sel=document.getElementById('nj-client'); const client=ALL_CLIENTS.find(c=>c.id===parseInt(client_sel.value));
+  const data = { client_id:client?client.id:null, client_name:client?client.name:client_sel.options[client_sel.selectedIndex]?.text||'Unknown',
+    contact_person:document.getElementById('nj-contact').value, service_type:document.getElementById('nj-service').value,
+    description:document.getElementById('nj-desc').value, well_name:document.getElementById('nj-well').value,
+    field_location:document.getElementById('nj-location').value, priority:document.getElementById('nj-priority').value,
+    requested_date:document.getElementById('nj-date').value, po_number:document.getElementById('nj-po').value };
+  if(!data.client_name||data.client_name==='— Select Client —') { showToast('⚠','Select a client'); return; }
+  await api('/api/jobs',{method:'POST',body:JSON.stringify(data)}); await loadJobs(); closeModal('newjob'); renderJobsHub(); updateBadges(); showToast('✅','Job created — auto-assigned job number');
 }
 
-// ═══════════════════════════════════════════════
-// PORTAL
-// ═══════════════════════════════════════════════
-function switchPortalView(mode) {
-  document.getElementById('portal-admin-view').style.display = mode === 'admin' ? 'block' : 'none';
-  document.getElementById('portal-customer-view').style.display = mode === 'customer' ? 'block' : 'none';
-  document.getElementById('vt-admin').classList.toggle('active', mode === 'admin');
-  document.getElementById('vt-customer').classList.toggle('active', mode === 'customer');
-}
-function copyPortalLink() {
-  navigator.clipboard.writeText('http://localhost:3000').catch(() => {});
-  showToast('🔗', 'Portal link copied');
-}
-
-function updateCustSummary() {
-  const vol  = parseFloat(document.getElementById('custVol').value);
-  const ppb  = parseFloat(document.getElementById('custProduct').value) || 58;
-  const panel = document.getElementById('custOrderSummary');
-  if (!vol) { panel.style.display = 'none'; return; }
-  panel.style.display = 'block';
-  setEl('custSumVol', vol.toLocaleString() + ' bbl');
-  setEl('custSumPpb', '$' + ppb.toFixed(2));
-  setEl('custSumTotal', '$' + (vol * ppb).toLocaleString());
-}
-
-async function custSubmitOrder() {
-  const vol  = document.getElementById('custVol').value;
-  const ppb  = parseFloat(document.getElementById('custProduct').value) || 58;
-  const pad  = document.getElementById('custPad').value;
-  const po   = document.getElementById('custPONumber').value;
-  if (!vol) { showToast('⚠', 'Please enter a volume'); return; }
-  const btn = document.getElementById('custSubmitBtn');
-  btn.textContent = 'Submitting…'; btn.disabled = true;
-  try {
-    const products = ['NaCl 9.0 ppg', 'CaCl₂ 11.2 ppg', 'CaCl₂ 11.6 ppg', 'CaBr₂ 14.2 ppg'];
-    const ppbMap = { '28': products[0], '48': products[1], '58': products[2], '290': products[3] };
-    await api('/api/portal/orders', { method: 'POST', body: JSON.stringify({ client: 'Portal Order', product: ppbMap[String(ppb)] || 'Custom Product', vol, price_per_bbl: ppb, pad_location: pad, po_number: po, source: 'portal' }) });
-    await loadOrders(); renderOrders(); updateBadges();
-    showToast('✅', 'Order submitted! Confirmation within 30 minutes.');
-  } catch (e) { showToast('⚠', e.message); }
-  btn.textContent = 'Submit Order →'; btn.disabled = false;
-}
-
-// ═══════════════════════════════════════════════
-// FORM SUBMISSIONS
-// ═══════════════════════════════════════════════
-function updateOrderSummary() {
-  const vol   = parseFloat(document.getElementById('no-vol').value);
-  const ppb   = parseFloat(document.getElementById('no-price').value) || parseFloat(document.getElementById('no-product').value) || 58;
-  const panel = document.getElementById('orderSummaryPanel');
-  if (!vol) { panel.style.display = 'none'; return; }
-  panel.style.display = 'block';
-  setEl('os-vol', vol.toLocaleString() + ' bbl');
-  setEl('os-ppb', '$' + ppb.toFixed(2));
-  setEl('os-total', '$' + (vol * ppb).toLocaleString(undefined, { maximumFractionDigits: 0 }));
-}
+function fillClientInfo() { const sel=document.getElementById('nj-client'); const c=ALL_CLIENTS.find(x=>x.id===parseInt(sel.value));
+  if(c) { document.getElementById('nj-contact').value=c.contact_person||''; document.getElementById('nj-location').value=c.field_location||''; } }
 
 async function submitOrder() {
-  const client = document.getElementById('no-client').value.trim();
-  const vol    = document.getElementById('no-vol').value;
-  const ppb    = document.getElementById('no-price').value || document.getElementById('no-product').value;
-  const productEl = document.getElementById('no-product');
-  const productLabels = { '28': 'NaCl 9.0 ppg', '48': 'CaCl₂ 11.2 ppg', '58': 'CaCl₂ 11.6 ppg', '290': 'CaBr₂ 14.2 ppg', '740': 'ZnBr₂ 19.2 ppg' };
-  const product = productLabels[productEl.value] || 'Custom';
-  if (!client || !vol) { showToast('⚠', 'Client and volume are required'); return; }
-  try {
-    await api('/api/orders', { method: 'POST', body: JSON.stringify({
-      client, contact: document.getElementById('no-contact').value, loc: document.getElementById('no-loc').value,
-      product, vol, price_per_bbl: ppb, delivery: document.getElementById('no-deliv').value,
-      po_number: document.getElementById('no-po').value, pad_location: document.getElementById('no-pad').value
-    }) });
-    await loadOrders(); renderOrders(); updateBadges();
-    closeModal('neworder');
-    showToast('✅', 'Order created and added to pipeline');
-  } catch (e) { showToast('⚠', e.message); }
+  const client=document.getElementById('no-client').value, vol=document.getElementById('no-vol').value;
+  const ppb=parseFloat(document.getElementById('no-product').value)||58;
+  const products={'28':'NaCl 9.0 ppg','48':'CaCl₂ 11.2 ppg','58':'CaCl₂ 11.6 ppg','290':'CaBr₂ 14.2 ppg','740':'ZnBr₂ 19.2 ppg'};
+  if(!client||!vol) { showToast('⚠','Client and volume required'); return; }
+  await api('/api/orders',{method:'POST',body:JSON.stringify({client,contact:document.getElementById('no-contact').value,product:products[String(ppb)]||'Custom',vol,price_per_bbl:ppb,delivery:document.getElementById('no-deliv').value,po_number:document.getElementById('no-po').value})});
+  await loadOrders(); closeModal('neworder'); renderOrders(); showToast('✅','Order created');
+}
+function updateOrderSummary() { const vol=parseFloat(document.getElementById('no-vol').value), ppb=parseFloat(document.getElementById('no-product').value)||58;
+  const p=document.getElementById('orderSummaryPanel'); if(!vol){p.style.display='none';return;} p.style.display='block';
+  setEl('os-vol',vol.toLocaleString()+' bbl'); setEl('os-total','$'+(vol*ppb).toLocaleString()); }
+
+async function submitAddCost() {
+  const jobId=document.getElementById('ac-jobid').value;
+  await api(`/api/costs/job/${jobId}`,{method:'POST',body:JSON.stringify({category:document.getElementById('ac-cat').value,description:document.getElementById('ac-desc').value,quantity:document.getElementById('ac-qty').value,unit:document.getElementById('ac-unit').value,unit_cost:document.getElementById('ac-ucost').value})});
+  closeModal('addcost'); await loadJobs(); openJobDetail(parseInt(jobId)); showToast('✓','Cost added');
 }
 
-async function submitBlendJob() {
-  try {
-    await api('/api/blend/jobs', { method: 'POST', body: JSON.stringify({
-      loc: document.getElementById('bj-loc').value.substring(0, 2),
-      mix_tank: document.getElementById('bj-mixtank').value,
-      target_density: document.getElementById('bj-dens').value,
-      target_vol: document.getElementById('bj-vol').value,
-      linked_order: document.getElementById('bj-order').value,
-      operator: document.getElementById('bj-op').value,
-      notes: document.getElementById('bj-notes').value
-    }) });
-    await loadBlendJobs(); renderBlendJobs();
-    closeModal('blendjob');
-    showToast('▶', 'Blend job started — check Blend Lab for progress');
-  } catch (e) { showToast('⚠', e.message); }
+async function submitNewAsset() {
+  await api('/api/assets',{method:'POST',body:JSON.stringify({asset_number:document.getElementById('na-number').value,name:document.getElementById('na-name').value,category:document.getElementById('na-cat').value,description:document.getElementById('na-desc').value,serial_number:document.getElementById('na-serial').value,location:document.getElementById('na-loc').value})});
+  closeModal('newasset'); await loadAssets(); renderAssets(); showToast('✓','Asset registered');
 }
 
-async function submitAddTank() {
-  const id = document.getElementById('at-id').value.trim();
-  const cap = document.getElementById('at-cap').value;
-  if (!id || !cap) { showToast('⚠', 'Tank ID and capacity are required'); return; }
-  try {
-    await api('/api/tanks', { method: 'POST', body: JSON.stringify({
-      id, loc: document.getElementById('at-loc').value,
-      product: document.getElementById('at-product').value || 'Unknown',
-      grade: document.getElementById('at-grade').value || '—',
-      cap, vol: document.getElementById('at-vol').value || 0,
-      type: document.getElementById('at-type').value,
-      warn_thresh: document.getElementById('at-warn').value || 20
-    }) });
-    await loadTanks(); renderTankFarm(); renderDashboard();
-    closeModal('addtank');
-    showToast('✓', 'Tank registered and monitoring active');
-  } catch (e) { showToast('⚠', e.message); }
+async function submitDeliveryTicket() {
+  const jobId=document.getElementById('dt-jobid').value;
+  await api('/api/documents/delivery-ticket',{method:'POST',body:JSON.stringify({job_id:parseInt(jobId),driver_name:document.getElementById('dt-driver').value,vehicle_reg:document.getElementById('dt-vehicle').value,delivery_date:document.getElementById('dt-date').value,delivery_address:document.getElementById('dt-address').value})});
+  closeModal('deliveryticket'); openJobDetail(parseInt(jobId)); showToast('🚚','Delivery ticket generated');
 }
 
-// ═══════════════════════════════════════════════
-// LOG MEASUREMENT
-// ═══════════════════════════════════════════════
-function openLogMeasurement() {
-  const titleEl = document.querySelector('#tankDetailInner .modal-title');
-  const tankId  = titleEl ? titleEl.textContent.split('·')[0].trim() : '';
-  _logTankId = tankId;
-  const t = ALL_TANKS.find(x => x.id === tankId);
-  document.getElementById('lm-tankid').value = tankId;
-  const now = new Date();
-  const pad = n => String(n).padStart(2, '0');
-  document.getElementById('lm-datetime').value = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  if (t) {
-    document.getElementById('lm-density').value = parseFloat(t.grade) || '';
-    document.getElementById('lm-volume').value  = t.vol || '';
-    document.getElementById('lm-temp').value    = t.temp || '';
-    const sel = document.getElementById('lm-brinetype');
-    const match = Array.from(sel.options).find(o => o.text.toLowerCase().startsWith(t.product.toLowerCase()));
-    if (match) sel.value = match.value;
-  }
-  document.getElementById('lm-operator').value = '';
-  document.getElementById('lm-notes').value    = '';
-  closeModal('tankdetail');
-  openModal('logmeasurement');
+// ═══ MODALS & UTILS ═══
+function openModal(name) {
+  document.getElementById('overlay-'+name).classList.add('open');
+  if(name==='newjob') { const sel=document.getElementById('nj-client'); sel.innerHTML='<option value="">— Select Client —</option>'+ALL_CLIENTS.map(c=>`<option value="${c.id}">${c.name}</option>`).join(''); }
 }
+function closeModal(name) { document.getElementById('overlay-'+name).classList.remove('open'); }
+function maybeCloseModal(e,name) { if(e.target===document.getElementById('overlay-'+name)) closeModal(name); }
+function showToast(icon,msg) { const t=document.getElementById('toast'); setEl('toast-icon',icon); setEl('toast-msg',msg); t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),3000); }
+function setEl(id,html) { const el=document.getElementById(id); if(el) el.innerHTML=html; }
+function fmt(n) { return n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(n>=1e4?0:1)+'K':String(n); }
+function timeAgo(d) { if(!d) return '—'; const s=Math.floor((Date.now()-new Date(d+'Z').getTime())/1e3); if(s<60) return 'Just now'; if(s<3600) return Math.floor(s/60)+'m ago'; if(s<86400) return Math.floor(s/3600)+'h ago'; return Math.floor(s/86400)+'d ago'; }
+function fmtTime(d) { if(!d) return '—'; try{return new Date(d+'Z').toLocaleString('en-US',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});}catch{return d;} }
 
-async function submitLogMeasurement() {
-  const op      = document.getElementById('lm-operator').value.trim();
-  const brine   = document.getElementById('lm-brinetype').value;
-  const density = document.getElementById('lm-density').value;
-  const volume  = document.getElementById('lm-volume').value;
-  const temp    = document.getElementById('lm-temp').value;
-  if (!op)      { showToast('⚠', 'Please enter the operator name'); return; }
-  if (!brine)   { showToast('⚠', 'Please select a brine type'); return; }
-  if (!density) { showToast('⚠', 'Please enter a valid density (ppg)'); return; }
-  if (!volume)  { showToast('⚠', 'Please enter a valid volume (bbl)'); return; }
-  if (!temp)    { showToast('⚠', 'Please enter a valid temperature (°F)'); return; }
-  try {
-    await api(`/api/tanks/${_logTankId}/measurement`, { method: 'POST', body: JSON.stringify({
-      operator: op, brine_type: brine, density, volume, temp, notes: document.getElementById('lm-notes').value
-    }) });
-    await loadTanks(); renderTankFarm(); renderDashboard();
-    closeModal('logmeasurement');
-    showToast('✓', `Measurement logged — ${_logTankId} · ${op} · ${parseFloat(density).toFixed(2)} ppg · ${parseInt(volume).toLocaleString()} bbl`);
-  } catch (e) { showToast('⚠', e.message); }
-}
-
-// ═══════════════════════════════════════════════
-// NAVIGATION
-// ═══════════════════════════════════════════════
-function showPage(id, topTabEl, sbEl, jumpToLoc) {
-  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-  const pg = document.getElementById('page-' + id);
-  if (pg) pg.classList.add('active');
-  if (topTabEl) { document.querySelectorAll('.top-tab').forEach(t => t.classList.remove('active')); topTabEl.classList.add('active'); }
-  if (sbEl) { document.querySelectorAll('.sb-item').forEach(s => s.classList.remove('active')); sbEl.classList.add('active'); }
-  if (id === 'tanks' && jumpToLoc) switchLocTab(jumpToLoc);
-  if (id === 'analytics') renderAnalytics();
-  if (id === 'thresholds') renderThresholds();
-}
-
-// ═══════════════════════════════════════════════
-// MODALS
-// ═══════════════════════════════════════════════
-function openModal(id)        { document.getElementById('overlay-' + id).classList.add('open'); }
-function closeModal(id)       { document.getElementById('overlay-' + id).classList.remove('open'); }
-function maybeCloseModal(e, id) { closeModal(id); }
-
-// ═══════════════════════════════════════════════
-// TOAST
-// ═══════════════════════════════════════════════
-function showToast(icon, msg) {
-  const t = document.getElementById('toast');
-  document.getElementById('toast-icon').textContent = icon;
-  document.getElementById('toast-msg').textContent  = msg;
-  t.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
-}
-
-// ═══════════════════════════════════════════════
-// UTILITY
-// ═══════════════════════════════════════════════
-function setEl(id, html) { const el = document.getElementById(id); if (el) el.innerHTML = html; }
-function fmt(n) {
-  if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
-  if (n >= 1000)    return (n / 1000).toFixed(0) + 'K';
-  return n.toFixed(0);
-}
-function timeAgo(dateStr) {
-  if (!dateStr) return '—';
-  const diff = Date.now() - new Date(dateStr).getTime();
-  if (diff < 60000)   return 'just now';
-  if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
-  if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
-  return `${Math.floor(diff / 86400000)}d ago`;
-}
-function fmtTime(dateStr) {
-  if (!dateStr) return '—';
-  const d = new Date(dateStr);
-  return isNaN(d) ? '—' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
-
-// ═══════════════════════════════════════════════
-// BOOT
-// ═══════════════════════════════════════════════
-document.addEventListener('DOMContentLoaded', () => {
-  calcBlend();
-  quickBlendCalc();
-  checkAuth();
-});
+// ═══ INIT ═══
+checkAuth();
